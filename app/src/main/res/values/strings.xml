@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">DayNote</string>
+    <string name="app_tagline">Your Days. Your Stories. Your Memories.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_journal">Journal</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_memories">Memories</string>
+    <string name="nav_profile">Profile</string>
+    <string name="quick_write">Quick Write</string>
+    <string name="new_entry">New Entry</string>
+    <string name="daynote_pro">DayNote Pro</string>
+    <string name="private_entry_hidden">Private entry content is hidden</string>
+    <string name="backup_warning">All DayNote records stay strictly on your device. Uninstalling the app removes local data unless you export a backup first.</string>
+    <string name="mood_disclaimer">Mood tracking is a personal reflection companion, not a medical or mental-health diagnostic tool.</string>
+    <string name="github_docs_base_url">https://github.com/YOUR_GITHUB_USERNAME/DayNote/blob/main/docs</string>
+    <string name="legal_privacy_title">Privacy Policy</string>
+    <string name="legal_terms_title">Terms &amp; Conditions</string>
+    <string name="legal_delete_account_title">Delete Account</string>
+    <string name="legal_delete_data_title">Delete Data</string>
+</resources>

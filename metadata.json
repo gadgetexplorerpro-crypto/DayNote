@@ -1,0 +1,6 @@
+{
+  "name": "DayNote",
+  "description": "Personal journal, diary, mood tracker, memories scrapbook, notes, habits, goals, and offline life organizer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
