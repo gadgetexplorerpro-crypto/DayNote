@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.webkit.WebView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -13,15 +14,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -35,7 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.model.MoodOption
+import com.example.legal.DayNoteLegalConfig
+import com.example.legal.LegalDocument
+import com.example.legal.LegalDocumentType
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -368,39 +374,243 @@ fun ConfirmActionDialog(
 
 @Composable
 fun LegalDocumentDialog(
-    document: com.example.legal.LegalDocument,
+    document: LegalDocument,
     onOpenGithubUrl: (String) -> Unit,
     onCopyGithubUrl: (String) -> Unit,
     destructiveActionLabel: String? = null,
     onDestructiveAction: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    var selectedType by remember(document.type) { mutableStateOf(document.type) }
+    var githubBaseUrl by remember(context) { mutableStateOf(DayNoteLegalConfig.baseUrlFromContext(context)) }
+    var isEditingBaseUrl by remember { mutableStateOf(false) }
+    var showHtmlPreview by remember { mutableStateOf(true) }
+    var showSetupGuide by remember { mutableStateOf(false) }
+
+    val activeDoc = remember(selectedType, githubBaseUrl) {
+        DayNoteLegalConfig.getDocument(selectedType, githubBaseUrl)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Column {
-                Text(document.title, style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(activeDoc.title, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = document.subtitle,
+                    text = activeDoc.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                ScrollableTabRow(
+                    selectedTabIndex = selectedType.ordinal,
+                    edgePadding = 0.dp
+                ) {
+                    LegalDocumentType.entries.forEach { tabType ->
+                        Tab(
+                            selected = selectedType == tabType,
+                            onClick = { selectedType = tabType },
+                            text = {
+                                Text(
+                                    when (tabType) {
+                                        LegalDocumentType.PRIVACY_POLICY -> "Privacy"
+                                        LegalDocumentType.TERMS_AND_CONDITIONS -> "Terms"
+                                        LegalDocumentType.DELETE_ACCOUNT -> "Delete Account"
+                                        LegalDocumentType.DELETE_DATA -> "Delete Data"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
             }
         },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = document.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (destructiveActionLabel != null && onDestructiveAction != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Play Console GitHub URL:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            TextButton(
+                                onClick = { isEditingBaseUrl = !isEditingBaseUrl },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = if (isEditingBaseUrl) "Done" else "Edit Repo URL",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+
+                        if (isEditingBaseUrl) {
+                            OutlinedTextField(
+                                value = githubBaseUrl,
+                                onValueChange = {
+                                    githubBaseUrl = it
+                                    DayNoteLegalConfig.setGitHubBaseUrl(context, it)
+                                },
+                                label = { Text("GitHub Pages / Repo Base URL") },
+                                placeholder = { Text(DayNoteLegalConfig.DEFAULT_GITHUB_PAGES_BASE_URL) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text(
+                                text = activeDoc.githubPagesUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = { onCopyGithubUrl(activeDoc.githubPagesUrl) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("legal_dialog_copy_btn")
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy URL", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Button(
+                                onClick = { showHtmlPreview = !showHtmlPreview },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("legal_dialog_toggle_page_btn")
+                            ) {
+                                Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (showHtmlPreview) "Text Summary" else "Open HTML Page",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(
+                                onClick = {
+                                    DayNoteLegalConfig.shareHtmlAssetFile(context, activeDoc.type) { msg ->
+                                        onCopyGithubUrl(msg)
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Export ${activeDoc.type.htmlFileName}", style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(
+                                onClick = { showSetupGuide = !showSetupGuide },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Seeing 404 on GitHub?", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        if (showSetupGuide) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                shape = MaterialTheme.shapes.extraSmall,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "How to make your GitHub URL live (takes 1 minute):",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "1. In AI Studio top bar, tap 'GitHub' to push this project to your GitHub repo (all HTML & Markdown pages are already in / and /docs).\n" +
+                                            "2. On GitHub.com, open your repo -> Settings -> Pages.\n" +
+                                            "3. Under 'Branch', select 'main' and '/ (root)' (or '/docs') and click Save.\n" +
+                                            "4. Or copy the direct GitHub Repo URL below (works immediately after pushing without enabling Pages):",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = activeDoc.githubRepoBlobUrl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onCopyGithubUrl(activeDoc.githubRepoBlobUrl) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("Copy Repo URL", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showHtmlPreview) {
+                    Surface(
+                        tonalElevation = 1.dp,
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(270.dp)
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    settings.javaScriptEnabled = false
+                                    settings.allowFileAccess = true
+                                    loadUrl(activeDoc.assetUrl)
+                                }
+                            },
+                            update = { webView ->
+                                if (webView.url != activeDoc.assetUrl) {
+                                    webView.loadUrl(activeDoc.assetUrl)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
+                    Text(
+                        text = activeDoc.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                if (destructiveActionLabel != null && onDestructiveAction != null && selectedType == document.type) {
                     OutlinedButton(
                         onClick = onDestructiveAction,
                         colors = ButtonDefaults.outlinedButtonColors(

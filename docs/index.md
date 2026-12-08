@@ -4,15 +4,23 @@
 **Package ID:** `com.daynote.vkmzrq`  
 **Tagline:** Your Days. Your Stories. Your Memories.
 
-## Document Links
+## HTML Pages (GitHub Pages Ready)
 
-- [Privacy Policy](./privacy-policy.md)
-- [Terms & Conditions](./terms-and-conditions.md)
-- [Delete Account Instructions](./delete-account.md)
-- [Delete Data Instructions](./delete-data.md)
+- [Privacy Policy (HTML)](./privacy-policy.html)
+- [Terms & Conditions (HTML)](./terms.html)
+- [Delete Account Instructions (HTML)](./delete-account.html)
+- [Delete Data Instructions (HTML)](./delete-data.html)
 
-## Google Play Console Setup Notes
+## Markdown Pages (GitHub Repository View Ready)
 
-After pushing this repository to GitHub (on the `main` branch):
-1. Replace `YOUR_GITHUB_USERNAME/DayNote` in `app/src/main/res/values/strings.xml` (`github_docs_base_url`) with your GitHub username and repository name (or enable GitHub Pages on `/docs` and use your `https://<username>.github.io/<repo>/` URLs).
-2. Paste these published URLs into Google Play Console under **App content → Privacy policy**, **Data safety**, and **Delete account URL**.
+- [Privacy Policy (Markdown)](./privacy-policy.md)
+- [Terms & Conditions (Markdown)](./terms-and-conditions.md)
+- [Delete Account Instructions (Markdown)](./delete-account.md)
+- [Delete Data Instructions (Markdown)](./delete-data.md)
+
+## Google Play Console URLs (`gadgetexplorerpro-crypto`)
+
+- **Privacy Policy:** `https://gadgetexplorerpro-crypto.github.io/DayNote/privacy-policy.html` (or `https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md`)
+- **Terms & Conditions:** `https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html` (or `https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/terms-and-conditions.md`)
+- **Delete Account:** `https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html` (or `https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md`)
+- **Delete Data:** `https://gadgetexplorerpro-crypto.github.io/DayNote/delete-data.html` (or `https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-data.md`)

@@ -470,6 +470,22 @@ fun ProfileAndSettingsScreen(
                     activeLegalDocType = LegalDocumentType.TERMS_AND_CONDITIONS
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.ManageAccounts,
+                    title = "Delete Account Policy & URL",
+                    subtitle = "Account removal instructions & Play Console URL"
+                ) {
+                    activeLegalDocType = LegalDocumentType.DELETE_ACCOUNT
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.CleaningServices,
+                    title = "Delete Data Policy & URL",
+                    subtitle = "Personal data removal instructions & Play Console URL"
+                ) {
+                    activeLegalDocType = LegalDocumentType.DELETE_DATA
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SettingsRowItem(Icons.Outlined.Info, "About DayNote", "Version ${BuildConfig.VERSION_NAME} • Your Days. Your Stories. Your Memories.") {
                     infoDialogTitle = "About DayNote"
                     infoDialogBody = "DayNote — Personal Journal & Diary\nVersion ${BuildConfig.VERSION_NAME}\n\nYour Days. Your Stories. Your Memories.\nBuilt for calm, private, offline lifelong journaling."

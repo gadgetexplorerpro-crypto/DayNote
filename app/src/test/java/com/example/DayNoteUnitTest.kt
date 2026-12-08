@@ -124,11 +124,34 @@ class DayNoteUnitTest {
             "https://github.com/myorg/daynote/blob/main/docs/delete-data.md",
             DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.DELETE_DATA, base)
         )
+
+        val pagesBase = DayNoteLegalConfig.DEFAULT_GITHUB_PAGES_BASE_URL
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/privacy-policy.html",
+            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.PRIVACY_POLICY, pagesBase)
+        )
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html",
+            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.TERMS_AND_CONDITIONS, pagesBase)
+        )
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html",
+            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.DELETE_ACCOUNT, pagesBase)
+        )
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-data.html",
+            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.DELETE_DATA, pagesBase)
+        )
+
         val deleteAccountDoc = DayNoteLegalConfig.getDocument(LegalDocumentType.DELETE_ACCOUNT, base)
         assertTrue(deleteAccountDoc.body.contains("com.daynote.vkmzrq"))
         assertEquals(
             "https://github.com/myorg/daynote/blob/main/docs/delete-account.md",
             deleteAccountDoc.githubUrl
+        )
+        assertEquals(
+            "file:///android_asset/legal/delete-account.html",
+            deleteAccountDoc.assetUrl
         )
     }
 }
