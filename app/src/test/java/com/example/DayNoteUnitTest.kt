@@ -153,5 +153,20 @@ class DayNoteUnitTest {
             "file:///android_asset/legal/delete-account.html",
             deleteAccountDoc.assetUrl
         )
+
+        // Ensure plain GitHub repo URLs never produce malformed 404 paths
+        val repoUrl = "https://github.com/gadgetexplorerpro-crypto/DayNote"
+        assertEquals(
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md",
+            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.PRIVACY_POLICY, repoUrl)
+        )
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html",
+            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.TERMS_AND_CONDITIONS, repoUrl)
+        )
+        assertEquals(
+            LegalDocumentType.DELETE_DATA,
+            LegalDocumentType.fromFileNameOrNull("file:///android_asset/legal/delete-data.html")
+        )
     }
 }

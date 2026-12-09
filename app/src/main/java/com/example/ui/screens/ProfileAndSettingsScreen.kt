@@ -607,6 +607,8 @@ fun ProfileAndSettingsScreen(
             document = doc,
             onOpenGithubUrl = { url -> DayNoteLegalConfig.openExternalUrl(context, url, onNotify) },
             onCopyGithubUrl = { url -> DayNoteLegalConfig.copyUrlToClipboard(context, doc.title, url, onNotify) },
+            onNotify = onNotify,
+            showPlayConsoleTools = true,
             destructiveActionLabel = when (docType) {
                 LegalDocumentType.DELETE_ACCOUNT -> "Delete Account Now"
                 LegalDocumentType.DELETE_DATA -> "Delete All Personal Data Now"
