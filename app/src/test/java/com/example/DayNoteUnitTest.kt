@@ -106,63 +106,39 @@ class DayNoteUnitTest {
     }
 
     @Test
-    fun `legal config generates github urls for privacy terms delete account and delete data`() {
-        val base = "https://github.com/myorg/daynote/blob/main/docs/"
+    fun `legal config generates single canonical github url for privacy terms delete account and delete data`() {
         assertEquals(
-            "https://github.com/myorg/daynote/blob/main/docs/privacy-policy.md",
-            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.PRIVACY_POLICY, base)
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md",
+            DayNoteLegalConfig.PRIVACY_POLICY_URL
         )
         assertEquals(
-            "https://github.com/myorg/daynote/blob/main/docs/terms-and-conditions.md",
-            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.TERMS_AND_CONDITIONS, base)
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/terms-and-conditions.md",
+            DayNoteLegalConfig.TERMS_AND_CONDITIONS_URL
         )
         assertEquals(
-            "https://github.com/myorg/daynote/blob/main/docs/delete-account.md",
-            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.DELETE_ACCOUNT, base)
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md",
+            DayNoteLegalConfig.DELETE_ACCOUNT_URL
         )
         assertEquals(
-            "https://github.com/myorg/daynote/blob/main/docs/delete-data.md",
-            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.DELETE_DATA, base)
-        )
-
-        val pagesBase = DayNoteLegalConfig.DEFAULT_GITHUB_PAGES_BASE_URL
-        assertEquals(
-            "https://gadgetexplorerpro-crypto.github.io/DayNote/privacy-policy.html",
-            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.PRIVACY_POLICY, pagesBase)
-        )
-        assertEquals(
-            "https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html",
-            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.TERMS_AND_CONDITIONS, pagesBase)
-        )
-        assertEquals(
-            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html",
-            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.DELETE_ACCOUNT, pagesBase)
-        )
-        assertEquals(
-            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-data.html",
-            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.DELETE_DATA, pagesBase)
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-data.md",
+            DayNoteLegalConfig.DELETE_DATA_URL
         )
 
-        val deleteAccountDoc = DayNoteLegalConfig.getDocument(LegalDocumentType.DELETE_ACCOUNT, base)
-        assertTrue(deleteAccountDoc.body.contains("com.daynote.vkmzrq"))
-        assertEquals(
-            "https://github.com/myorg/daynote/blob/main/docs/delete-account.md",
-            deleteAccountDoc.githubUrl
-        )
-        assertEquals(
-            "file:///android_asset/legal/delete-account.html",
-            deleteAccountDoc.assetUrl
-        )
-
-        // Ensure plain GitHub repo URLs never produce malformed 404 paths
         val repoUrl = "https://github.com/gadgetexplorerpro-crypto/DayNote"
         assertEquals(
             "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md",
             DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.PRIVACY_POLICY, repoUrl)
         )
+
+        val deleteAccountDoc = DayNoteLegalConfig.getDocument(LegalDocumentType.DELETE_ACCOUNT)
+        assertTrue(deleteAccountDoc.body.contains("com.daynote.vkmzrq"))
         assertEquals(
-            "https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html",
-            DayNoteLegalConfig.buildGithubPagesUrl(LegalDocumentType.TERMS_AND_CONDITIONS, repoUrl)
+            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md",
+            deleteAccountDoc.githubUrl
+        )
+        assertEquals(
+            "file:///android_asset/legal/delete-account.html",
+            deleteAccountDoc.assetUrl
         )
         assertEquals(
             LegalDocumentType.DELETE_DATA,

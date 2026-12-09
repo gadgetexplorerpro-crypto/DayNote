@@ -5,9 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.FileProvider
 import com.example.R
-import java.io.File
 
 enum class LegalDocumentType(
     val fileName: String,
@@ -45,7 +43,7 @@ enum class LegalDocumentType(
             val lower = path.lowercase()
             return when {
                 lower.endsWith("privacy-policy.html") || lower.endsWith("privacy-policy.md") -> PRIVACY_POLICY
-                lower.endsWith("terms.html") || lower.endsWith("terms-and-conditions.html") || lower.endsWith("terms-and-conditions.md") -> TERMS_AND_CONDITIONS
+                lower.endsWith("terms.html") || lower.endsWith("terms-and-conditions.md") -> TERMS_AND_CONDITIONS
                 lower.endsWith("delete-account.html") || lower.endsWith("delete-account.md") -> DELETE_ACCOUNT
                 lower.endsWith("delete-data.html") || lower.endsWith("delete-data.md") -> DELETE_DATA
                 else -> null
@@ -54,18 +52,11 @@ enum class LegalDocumentType(
     }
 }
 
-data class GitHubRepoCoordinates(
-    val username: String,
-    val repoName: String
-)
-
 data class LegalDocument(
     val type: LegalDocumentType,
     val title: String,
     val subtitle: String,
     val githubUrl: String,
-    val githubPagesUrl: String,
-    val githubRepoBlobUrl: String,
     val assetUrl: String,
     val body: String
 )
@@ -73,139 +64,85 @@ data class LegalDocument(
 object DayNoteLegalConfig {
 
     private const val PREF_NAME = "daynote_legal_urls"
-    private const val KEY_GITHUB_BASE = "github_base_url"
+    private const val KEY_GITHUB_USER = "github_username"
+    private const val KEY_GITHUB_REPO = "github_repo_name"
 
     const val DEFAULT_GITHUB_USERNAME = "gadgetexplorerpro-crypto"
     const val DEFAULT_GITHUB_REPO = "DayNote"
-    const val DEFAULT_GITHUB_PAGES_BASE_URL = "https://$DEFAULT_GITHUB_USERNAME.github.io/$DEFAULT_GITHUB_REPO"
     const val DEFAULT_GITHUB_DOCS_BASE_URL = "https://github.com/$DEFAULT_GITHUB_USERNAME/$DEFAULT_GITHUB_REPO/blob/main/docs"
+
+    const val PRIVACY_POLICY_URL = "$DEFAULT_GITHUB_DOCS_BASE_URL/privacy-policy.md"
+    const val TERMS_AND_CONDITIONS_URL = "$DEFAULT_GITHUB_DOCS_BASE_URL/terms-and-conditions.md"
+    const val DELETE_ACCOUNT_URL = "$DEFAULT_GITHUB_DOCS_BASE_URL/delete-account.md"
+    const val DELETE_DATA_URL = "$DEFAULT_GITHUB_DOCS_BASE_URL/delete-data.md"
+
     const val SUPPORT_EMAIL = "gadgetexplorerpro@gmail.com"
 
-    fun baseUrlFromContext(context: Context): String {
+    fun getGitHubUsername(context: Context): String {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_GITHUB_BASE, null)?.trim()?.trimEnd('/')
-        if (!saved.isNullOrBlank() && !saved.contains("YOUR_GITHUB_USERNAME")) {
-            return saved
-        }
-        return runCatching {
-            context.getString(R.string.github_docs_base_url).trim().trimEnd('/')
-        }.getOrDefault(DEFAULT_GITHUB_PAGES_BASE_URL)
-            .ifBlank { DEFAULT_GITHUB_PAGES_BASE_URL }
+        return prefs.getString(KEY_GITHUB_USER, DEFAULT_GITHUB_USERNAME)
+            ?.trim()
+            ?.ifBlank { DEFAULT_GITHUB_USERNAME }
+            ?: DEFAULT_GITHUB_USERNAME
     }
 
-    fun setGitHubBaseUrl(context: Context, url: String) {
-        val cleaned = url.trim().trimEnd('/').ifBlank { DEFAULT_GITHUB_PAGES_BASE_URL }
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_GITHUB_BASE, cleaned)
-            .apply()
+    fun getGitHubRepo(context: Context): String {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO)
+            ?.trim()
+            ?.ifBlank { DEFAULT_GITHUB_REPO }
+            ?: DEFAULT_GITHUB_REPO
     }
 
     fun setGitHubRepo(context: Context, username: String, repoName: String) {
         val user = username.trim().ifBlank { DEFAULT_GITHUB_USERNAME }
         val repo = repoName.trim().ifBlank { DEFAULT_GITHUB_REPO }
-        setGitHubBaseUrl(context, "https://$user.github.io/$repo")
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_GITHUB_USER, user)
+            .putString(KEY_GITHUB_REPO, repo)
+            .apply()
     }
 
-    /**
-     * Extracts GitHub (username, repoName) from any common GitHub URL format:
-     * - https://github.com/user/repo
-     * - https://github.com/user/repo/blob/main/docs
-     * - https://user.github.io/repo
-     * - user/repo
-     */
-    fun parseGitHubCoordinates(input: String): GitHubRepoCoordinates? {
-        val raw = input.trim().trimEnd('/')
-        if (raw.isBlank()) return null
-
-        val withoutScheme = raw
-            .removePrefix("https://")
-            .removePrefix("http://")
-
-        // Format: <user>.github.io/<repo>
-        val pagesRegex = Regex("^([A-Za-z0-9-]+)\\.github\\.io/([A-Za-z0-9._-]+)(/.*)?$", RegexOption.IGNORE_CASE)
-        pagesRegex.matchEntire(withoutScheme)?.let { match ->
-            return GitHubRepoCoordinates(
-                username = match.groupValues[1],
-                repoName = match.groupValues[2]
-            )
-        }
-
-        // Format: github.com/<user>/<repo>(/...)
-        val repoRegex = Regex("^(?:www\\.)?github\\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)(/.*)?$", RegexOption.IGNORE_CASE)
-        repoRegex.matchEntire(withoutScheme)?.let { match ->
-            return GitHubRepoCoordinates(
-                username = match.groupValues[1],
-                repoName = match.groupValues[2].removeSuffix(".git")
-            )
-        }
-
-        // Format: <user>/<repo>
-        val shortRegex = Regex("^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
-        shortRegex.matchEntire(withoutScheme)?.let { match ->
-            return GitHubRepoCoordinates(
-                username = match.groupValues[1],
-                repoName = match.groupValues[2].removeSuffix(".git")
-            )
-        }
-
-        return null
+    fun baseUrlFromContext(context: Context): String {
+        val user = getGitHubUsername(context)
+        val repo = getGitHubRepo(context)
+        return "https://github.com/$user/$repo/blob/main/docs"
     }
 
-    /**
-     * Builds a valid GitHub URL without ever producing malformed github.com/user/repo/<file> 404 paths.
-     */
     fun buildGithubUrl(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_DOCS_BASE_URL): String {
         val normalizedBase = baseUrl.trim().trimEnd('/')
         if (normalizedBase.isBlank()) {
             return "$DEFAULT_GITHUB_DOCS_BASE_URL/${type.fileName}"
         }
-        val lower = normalizedBase.lowercase()
-        return when {
-            lower.contains(".github.io") -> "$normalizedBase/${type.htmlFileName}"
-            lower.contains("github.com/") && lower.contains("/blob/") -> "$normalizedBase/${type.fileName}"
-            else -> {
-                val coords = parseGitHubCoordinates(normalizedBase)
-                if (coords != null) {
-                    "https://github.com/${coords.username}/${coords.repoName}/blob/main/docs/${type.fileName}"
-                } else {
-                    "$normalizedBase/${type.htmlFileName}"
-                }
-            }
-        }
-    }
-
-    fun buildGithubPagesUrl(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_PAGES_BASE_URL): String {
-        val normalizedBase = baseUrl.trim().trimEnd('/')
-        val coords = parseGitHubCoordinates(normalizedBase)
-        return when {
-            coords != null -> "https://${coords.username}.github.io/${coords.repoName}/${type.htmlFileName}"
-            normalizedBase.isNotBlank() && !normalizedBase.contains("github.com/", ignoreCase = true) ->
-                "$normalizedBase/${type.htmlFileName}"
-            else -> "$DEFAULT_GITHUB_PAGES_BASE_URL/${type.htmlFileName}"
-        }
-    }
-
-    fun buildGithubRepoBlobUrl(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_DOCS_BASE_URL): String {
-        val normalizedBase = baseUrl.trim().trimEnd('/')
-        if (normalizedBase.contains("github.com/", ignoreCase = true) && normalizedBase.contains("/blob/", ignoreCase = true)) {
-            return "$normalizedBase/${type.fileName}"
-        }
-        val coords = parseGitHubCoordinates(normalizedBase)
-        return if (coords != null) {
-            "https://github.com/${coords.username}/${coords.repoName}/blob/main/docs/${type.fileName}"
+        return if (normalizedBase.contains("github.com/", ignoreCase = true) && !normalizedBase.contains("/blob/", ignoreCase = true)) {
+            "$normalizedBase/blob/main/docs/${type.fileName}"
         } else {
-            "$DEFAULT_GITHUB_DOCS_BASE_URL/${type.fileName}"
+            "$normalizedBase/${type.fileName}"
         }
     }
 
     fun buildAssetUrl(type: LegalDocumentType): String =
         "file:///android_asset/legal/${type.htmlFileName}"
 
-    fun getDocument(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_PAGES_BASE_URL): LegalDocument {
-        val primaryUrl = buildGithubUrl(type, baseUrl)
-        val pagesUrl = buildGithubPagesUrl(type, baseUrl)
-        val blobUrl = buildGithubRepoBlobUrl(type, baseUrl)
+    fun getDocument(type: LegalDocumentType, context: Context): LegalDocument {
+        val user = getGitHubUsername(context)
+        val repo = getGitHubRepo(context)
+        val url = if (user == DEFAULT_GITHUB_USERNAME && repo == DEFAULT_GITHUB_REPO) {
+            when (type) {
+                LegalDocumentType.PRIVACY_POLICY -> context.getString(R.string.legal_privacy_policy_url)
+                LegalDocumentType.TERMS_AND_CONDITIONS -> context.getString(R.string.legal_terms_url)
+                LegalDocumentType.DELETE_ACCOUNT -> context.getString(R.string.legal_delete_account_url)
+                LegalDocumentType.DELETE_DATA -> context.getString(R.string.legal_delete_data_url)
+            }
+        } else {
+            buildGithubUrl(type, baseUrlFromContext(context))
+        }
+        return getDocument(type, url.substringBeforeLast('/'))
+    }
+
+    fun getDocument(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_DOCS_BASE_URL): LegalDocument {
+        val url = buildGithubUrl(type, baseUrl)
         val assetUrl = buildAssetUrl(type)
         val body = when (type) {
             LegalDocumentType.PRIVACY_POLICY -> """
@@ -280,9 +217,7 @@ object DayNoteLegalConfig {
             type = type,
             title = type.title,
             subtitle = type.subtitle,
-            githubUrl = primaryUrl,
-            githubPagesUrl = pagesUrl,
-            githubRepoBlobUrl = blobUrl,
+            githubUrl = url,
             assetUrl = assetUrl,
             body = body
         )
@@ -295,7 +230,7 @@ object DayNoteLegalConfig {
             }
             context.startActivity(intent)
         }.onFailure {
-            onMessage("No browser available to open URL. Copied or view in-app instead.")
+            onMessage("No browser available to open URL.")
         }
     }
 
@@ -306,33 +241,6 @@ object DayNoteLegalConfig {
             onMessage("$label URL copied")
         } else {
             onMessage("Clipboard unavailable on this device")
-        }
-    }
-
-    fun shareHtmlAssetFile(context: Context, type: LegalDocumentType, onMessage: (String) -> Unit) {
-        runCatching {
-            val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
-            val outFile = File(outDir, type.htmlFileName)
-            context.assets.open("legal/${type.htmlFileName}").use { input ->
-                outFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                outFile
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                this.type = "text/html"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "DayNote – ${type.title}")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, "Export ${type.htmlFileName}")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }.onFailure {
-            onMessage("Unable to export HTML file: ${it.message}")
         }
     }
 }

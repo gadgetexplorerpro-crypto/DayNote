@@ -12,8 +12,10 @@
     <string name="private_entry_hidden">Private entry content is hidden</string>
     <string name="backup_warning">All DayNote records stay strictly on your device. Uninstalling the app removes local data unless you export a backup first.</string>
     <string name="mood_disclaimer">Mood tracking is a personal reflection companion, not a medical or mental-health diagnostic tool.</string>
-    <string name="github_docs_base_url">https://gadgetexplorerpro-crypto.github.io/DayNote</string>
-    <string name="github_repo_docs_base_url">https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs</string>
+    <string name="legal_privacy_policy_url">https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md</string>
+    <string name="legal_terms_url">https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/terms-and-conditions.md</string>
+    <string name="legal_delete_account_url">https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md</string>
+    <string name="legal_delete_data_url">https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-data.md</string>
     <string name="legal_privacy_title">Privacy Policy</string>
     <string name="legal_terms_title">Terms &amp; Conditions</string>
     <string name="legal_delete_account_title">Delete Account</string>
