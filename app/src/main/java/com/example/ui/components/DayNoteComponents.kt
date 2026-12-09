@@ -395,7 +395,7 @@ fun LegalDocumentDialog(
     var showHtmlPreview by remember { mutableStateOf(true) }
 
     val activeDoc = remember(selectedType, githubUser, githubRepo) {
-        val baseUrl = "https://github.com/${githubUser.trim().ifBlank { DayNoteLegalConfig.DEFAULT_GITHUB_USERNAME }}/${githubRepo.trim().ifBlank { DayNoteLegalConfig.DEFAULT_GITHUB_REPO }}/blob/main/docs"
+        val baseUrl = "https://${githubUser.trim().ifBlank { DayNoteLegalConfig.DEFAULT_GITHUB_USERNAME }}.github.io/${githubRepo.trim().ifBlank { DayNoteLegalConfig.DEFAULT_GITHUB_REPO }}"
         DayNoteLegalConfig.getDocument(selectedType, baseUrl)
     }
 

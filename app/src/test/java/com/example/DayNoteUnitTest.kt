@@ -106,34 +106,28 @@ class DayNoteUnitTest {
     }
 
     @Test
-    fun `legal config generates single canonical github url for privacy terms delete account and delete data`() {
+    fun `legal config generates single canonical github pages url for privacy terms delete account and delete data`() {
         assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md",
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/privacy-policy.html",
             DayNoteLegalConfig.PRIVACY_POLICY_URL
         )
         assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/terms-and-conditions.md",
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html",
             DayNoteLegalConfig.TERMS_AND_CONDITIONS_URL
         )
         assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md",
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html",
             DayNoteLegalConfig.DELETE_ACCOUNT_URL
         )
         assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-data.md",
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-data.html",
             DayNoteLegalConfig.DELETE_DATA_URL
-        )
-
-        val repoUrl = "https://github.com/gadgetexplorerpro-crypto/DayNote"
-        assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/privacy-policy.md",
-            DayNoteLegalConfig.buildGithubUrl(LegalDocumentType.PRIVACY_POLICY, repoUrl)
         )
 
         val deleteAccountDoc = DayNoteLegalConfig.getDocument(LegalDocumentType.DELETE_ACCOUNT)
         assertTrue(deleteAccountDoc.body.contains("com.daynote.vkmzrq"))
         assertEquals(
-            "https://github.com/gadgetexplorerpro-crypto/DayNote/blob/main/docs/delete-account.md",
+            "https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html",
             deleteAccountDoc.githubUrl
         )
         assertEquals(
