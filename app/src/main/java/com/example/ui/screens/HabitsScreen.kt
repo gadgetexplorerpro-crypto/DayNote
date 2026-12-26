@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.entity.HabitCompletionEntity
@@ -41,6 +43,7 @@ fun HabitsScreen(
     onToggleCompletion: (Long, Long) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     var trackingScope by remember { mutableStateOf("Daily") } // Daily, Weekly, Monthly
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var showHabitDialog by remember { mutableStateOf(false) }
@@ -65,7 +68,14 @@ fun HabitsScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { editingHabit = null; showHabitDialog = true },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    editingHabit = null
+                    showHabitDialog = true
+                },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("add_habit_fab")
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "Create Habit")
@@ -77,7 +87,7 @@ fun HabitsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -168,10 +178,13 @@ fun HabitsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
-                                    onClick = { onToggleCompletion(habit.id, todayEpoch) },
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleCompletion(habit.id, todayEpoch)
+                                    },
                                     shape = CircleShape,
                                     color = if (isDoneToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.size(44.dp).testTag("habit_toggle_${habit.id}")
+                                    modifier = Modifier.size(48.dp).testTag("habit_toggle_${habit.id}")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -194,11 +207,11 @@ fun HabitsScreen(
                                 }
                             }
                             Row {
-                                IconButton(onClick = { editingHabit = habit; showHabitDialog = true }, modifier = Modifier.size(34.dp)) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit habit", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { editingHabit = habit; showHabitDialog = true }) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit habit", modifier = Modifier.size(19.dp))
                                 }
-                                IconButton(onClick = { deletingHabit = habit }, modifier = Modifier.size(34.dp)) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete habit", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { deletingHabit = habit }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete habit", modifier = Modifier.size(19.dp))
                                 }
                             }
                         }
@@ -214,9 +227,16 @@ fun HabitsScreen(
                                     val done = ep in completedEpochs
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onToggleCompletion(habit.id, ep) }
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleCompletion(habit.id, ep)
+                                            }
                                             .padding(4.dp)
                                     ) {
                                         Text(

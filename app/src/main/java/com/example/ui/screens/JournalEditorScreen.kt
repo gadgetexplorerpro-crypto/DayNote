@@ -6,8 +6,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -25,8 +33,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -68,6 +81,7 @@ fun JournalEditorScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
 
     var loadedEntry by remember { mutableStateOf<JournalEntryEntity?>(null) }
     var isInitialized by remember { mutableStateOf(false) }
@@ -84,6 +98,7 @@ fun JournalEditorScreen(
     var tagsText by remember { mutableStateOf("") }
     var isFavorite by remember { mutableStateOf(false) }
     var isPrivate by remember { mutableStateOf(false) }
+    var dayRating by remember { mutableIntStateOf(0) }
     var additionalNotes by remember { mutableStateOf("") }
     var textAlignment by remember { mutableStateOf("START") }
 
@@ -133,6 +148,7 @@ fun JournalEditorScreen(
                 tagsText = found.tagsCsv
                 isFavorite = found.isFavorite
                 isPrivate = found.isPrivate
+                dayRating = found.dayRating
                 additionalNotes = found.additionalNotes
                 gratitudeText = found.gratitudeText
                 highlightsText = found.highlightsText
@@ -220,7 +236,6 @@ fun JournalEditorScreen(
         lastAutosaveLabel = "Draft saved"
     }
 
-    // Save draft immediately on back press if unsaved content exists
     fun handleBack() {
         if (title.isNotBlank() || bodyValue.text.isNotBlank()) {
             onAutosaveDraft(
@@ -259,7 +274,6 @@ fun JournalEditorScreen(
 
     BackHandler { handleBack() }
 
-    // Zero-permission Android Photo & Video Picker (Play Policy compliant)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val copied = attachmentStorage.copyPickedMediaToPrivateStorage(uri, "PHOTO")
@@ -280,7 +294,6 @@ fun JournalEditorScreen(
         }
     }
 
-    // Runtime permission for optional Voice Recording attachment
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             val started = attachmentStorage.startVoiceRecording()
@@ -296,6 +309,7 @@ fun JournalEditorScreen(
     }
 
     fun applyFormatting(prefix: String, suffix: String = "", linePrefix: Boolean = false) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val current = bodyValue.text
         undoStack.add(current)
         if (undoStack.size > 40) undoStack.removeAt(0)
@@ -343,6 +357,7 @@ fun JournalEditorScreen(
             reflectionsText = reflectionsText.trim(),
             accomplishmentsText = accomplishmentsText.trim(),
             textAlignment = textAlignment,
+            dayRating = dayRating,
             createdAt = base?.createdAt ?: System.currentTimeMillis()
         )
     }
@@ -359,6 +374,14 @@ fun JournalEditorScreen(
         else -> TextAlign.Start
     }
 
+    val saveInteraction = remember { MutableInteractionSource() }
+    val savePressed by saveInteraction.collectIsPressedAsState()
+    val saveScale by animateFloatAsState(
+        targetValue = if (savePressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "editor_save_scale"
+    )
+
     Scaffold(
         topBar = {
             DayNoteTopBar(
@@ -366,25 +389,18 @@ fun JournalEditorScreen(
                 subtitle = "$liveWords words • $liveChars chars • ${readMins}m read" + if (lastAutosaveLabel.isNotBlank()) " • $lastAutosaveLabel" else "",
                 onNavigateBack = { handleBack() },
                 actions = {
-                    IconButton(onClick = { isFavorite = !isFavorite }, modifier = Modifier.testTag("editor_favorite_btn")) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isFavorite = !isFavorite
+                        },
+                        modifier = Modifier.testTag("editor_favorite_btn")
+                    ) {
                         Icon(
                             if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             contentDescription = "Favorite entry",
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (isRecordingAudio) {
-                                attachmentStorage.stopVoiceRecording()?.let { pendingAttachments.add(it) }
-                                isRecordingAudio = false
-                            }
-                            onSaveEntry(buildCurrentEntity(), pendingAttachments.toList())
-                            onNavigateBack()
-                        },
-                        modifier = Modifier.padding(end = 4.dp).testTag("editor_save_btn")
-                    ) {
-                        Text("Save")
                     }
                     Box {
                         IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.testTag("editor_more_btn")) {
@@ -440,355 +456,500 @@ fun JournalEditorScreen(
             )
         },
         bottomBar = {
-            Surface(
-                tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    IconButton(
-                        enabled = undoStack.isNotEmpty(),
-                        onClick = {
-                            if (undoStack.isNotEmpty()) {
-                                redoStack.add(bodyValue.text)
-                                val prev = undoStack.removeAt(undoStack.lastIndex)
-                                bodyValue = TextFieldValue(prev, TextRange(prev.length))
-                            }
-                        },
-                        modifier = Modifier.testTag("fmt_undo")
-                    ) { Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo") }
-
-                    IconButton(
-                        enabled = redoStack.isNotEmpty(),
-                        onClick = {
-                            if (redoStack.isNotEmpty()) {
-                                undoStack.add(bodyValue.text)
-                                val next = redoStack.removeAt(redoStack.lastIndex)
-                                bodyValue = TextFieldValue(next, TextRange(next.length))
-                            }
-                        },
-                        modifier = Modifier.testTag("fmt_redo")
-                    ) { Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo") }
-
-                    IconButton(onClick = { applyFormatting("**", "**") }, modifier = Modifier.testTag("fmt_bold")) {
-                        Icon(Icons.Outlined.FormatBold, contentDescription = "Bold")
-                    }
-                    IconButton(onClick = { applyFormatting("*", "*") }, modifier = Modifier.testTag("fmt_italic")) {
-                        Icon(Icons.Outlined.FormatItalic, contentDescription = "Italic")
-                    }
-                    IconButton(onClick = { applyFormatting("__", "__") }, modifier = Modifier.testTag("fmt_underline")) {
-                        Icon(Icons.Outlined.FormatUnderlined, contentDescription = "Underline")
-                    }
-                    IconButton(onClick = { applyFormatting("# ", linePrefix = true) }, modifier = Modifier.testTag("fmt_heading")) {
-                        Icon(Icons.Outlined.Title, contentDescription = "Heading")
-                    }
-                    IconButton(onClick = { applyFormatting("- ", linePrefix = true) }, modifier = Modifier.testTag("fmt_bullet")) {
-                        Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, contentDescription = "Bullet list")
-                    }
-                    IconButton(onClick = { applyFormatting("1. ", linePrefix = true) }, modifier = Modifier.testTag("fmt_numbered")) {
-                        Icon(Icons.Outlined.FormatListNumbered, contentDescription = "Numbered list")
-                    }
-                    IconButton(
-                        onClick = {
-                            textAlignment = when (textAlignment) {
-                                "START" -> "CENTER"
-                                "CENTER" -> "END"
-                                else -> "START"
-                            }
-                        },
-                        modifier = Modifier.testTag("fmt_align")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            when (textAlignment) {
-                                "CENTER" -> Icons.Outlined.FormatAlignCenter
-                                "END" -> Icons.AutoMirrored.Outlined.FormatAlignRight
-                                else -> Icons.AutoMirrored.Outlined.FormatAlignLeft
-                            },
-                            contentDescription = "Text alignment"
-                        )
-                    }
-                    IconButton(
-                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        modifier = Modifier.testTag("attach_photo_btn")
-                    ) { Icon(Icons.Outlined.Image, contentDescription = "Attach photo") }
-
-                    IconButton(
-                        onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                        modifier = Modifier.testTag("attach_video_btn")
-                    ) { Icon(Icons.Outlined.Videocam, contentDescription = "Attach video") }
-
-                    IconButton(
-                        onClick = {
-                            if (isRecordingAudio) {
-                                val recorded = attachmentStorage.stopVoiceRecording()
-                                isRecordingAudio = false
-                                if (recorded != null) {
-                                    pendingAttachments.add(recorded)
-                                    onNotify("Voice note attached")
+                        IconButton(
+                            enabled = undoStack.isNotEmpty(),
+                            onClick = {
+                                if (undoStack.isNotEmpty()) {
+                                    redoStack.add(bodyValue.text)
+                                    val prev = undoStack.removeAt(undoStack.lastIndex)
+                                    bodyValue = TextFieldValue(prev, TextRange(prev.length))
                                 }
-                            } else {
-                                val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    if (attachmentStorage.startVoiceRecording().isSuccess) {
-                                        isRecordingAudio = true
-                                        onNotify("Recording voice note… tap again to stop")
-                                    } else {
-                                        onNotify("Microphone unavailable")
+                            },
+                            modifier = Modifier.testTag("fmt_undo")
+                        ) { Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo") }
+
+                        IconButton(
+                            enabled = redoStack.isNotEmpty(),
+                            onClick = {
+                                if (redoStack.isNotEmpty()) {
+                                    undoStack.add(bodyValue.text)
+                                    val next = redoStack.removeAt(redoStack.lastIndex)
+                                    bodyValue = TextFieldValue(next, TextRange(next.length))
+                                }
+                            },
+                            modifier = Modifier.testTag("fmt_redo")
+                        ) { Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo") }
+
+                        IconButton(onClick = { applyFormatting("**", "**") }, modifier = Modifier.testTag("fmt_bold")) {
+                            Icon(Icons.Outlined.FormatBold, contentDescription = "Bold")
+                        }
+                        IconButton(onClick = { applyFormatting("*", "*") }, modifier = Modifier.testTag("fmt_italic")) {
+                            Icon(Icons.Outlined.FormatItalic, contentDescription = "Italic")
+                        }
+                        IconButton(onClick = { applyFormatting("__", "__") }, modifier = Modifier.testTag("fmt_underline")) {
+                            Icon(Icons.Outlined.FormatUnderlined, contentDescription = "Underline")
+                        }
+                        IconButton(onClick = { applyFormatting("# ", linePrefix = true) }, modifier = Modifier.testTag("fmt_heading")) {
+                            Icon(Icons.Outlined.Title, contentDescription = "Heading")
+                        }
+                        IconButton(onClick = { applyFormatting("- ", linePrefix = true) }, modifier = Modifier.testTag("fmt_bullet")) {
+                            Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, contentDescription = "Bullet list")
+                        }
+                        IconButton(onClick = { applyFormatting("- [ ] ", linePrefix = true) }, modifier = Modifier.testTag("fmt_checklist")) {
+                            Icon(Icons.Outlined.CheckBox, contentDescription = "Checklist item")
+                        }
+                        IconButton(onClick = { applyFormatting("1. ", linePrefix = true) }, modifier = Modifier.testTag("fmt_numbered")) {
+                            Icon(Icons.Outlined.FormatListNumbered, contentDescription = "Numbered list")
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                textAlignment = when (textAlignment) {
+                                    "START" -> "CENTER"
+                                    "CENTER" -> "END"
+                                    else -> "START"
+                                }
+                            },
+                            modifier = Modifier.testTag("fmt_align")
+                        ) {
+                            Icon(
+                                when (textAlignment) {
+                                    "CENTER" -> Icons.Outlined.FormatAlignCenter
+                                    "END" -> Icons.AutoMirrored.Outlined.FormatAlignRight
+                                    else -> Icons.AutoMirrored.Outlined.FormatAlignLeft
+                                },
+                                contentDescription = "Text alignment"
+                            )
+                        }
+                        IconButton(
+                            onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            modifier = Modifier.testTag("attach_photo_btn")
+                        ) { Icon(Icons.Outlined.Image, contentDescription = "Attach photo") }
+
+                        IconButton(
+                            onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                            modifier = Modifier.testTag("attach_video_btn")
+                        ) { Icon(Icons.Outlined.Videocam, contentDescription = "Attach video") }
+
+                        IconButton(
+                            onClick = {
+                                if (isRecordingAudio) {
+                                    val recorded = attachmentStorage.stopVoiceRecording()
+                                    isRecordingAudio = false
+                                    if (recorded != null) {
+                                        pendingAttachments.add(recorded)
+                                        onNotify("Voice note attached")
                                     }
                                 } else {
-                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (hasMic) {
+                                        if (attachmentStorage.startVoiceRecording().isSuccess) {
+                                            isRecordingAudio = true
+                                            onNotify("Recording voice note… tap again to stop")
+                                        } else {
+                                            onNotify("Microphone unavailable")
+                                        }
+                                    } else {
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
                                 }
+                            },
+                            modifier = Modifier.testTag("attach_audio_btn")
+                        ) {
+                            Icon(
+                                if (isRecordingAudio) Icons.Outlined.StopCircle else Icons.Outlined.Mic,
+                                contentDescription = if (isRecordingAudio) "Stop voice recording" else "Record voice note",
+                                tint = if (isRecordingAudio) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Floating gradient Save / Done pill
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .heightIn(min = 50.dp)
+                        .graphicsLayer {
+                            scaleX = saveScale
+                            scaleY = saveScale
+                        }
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(
+                            interactionSource = saveInteraction,
+                            indication = ripple(color = MaterialTheme.colorScheme.onPrimary),
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (isRecordingAudio) {
+                                    attachmentStorage.stopVoiceRecording()?.let { pendingAttachments.add(it) }
+                                    isRecordingAudio = false
+                                }
+                                onSaveEntry(buildCurrentEntity(), pendingAttachments.toList())
+                                onNavigateBack()
                             }
-                        },
-                        modifier = Modifier.testTag("attach_audio_btn")
-                    ) {
-                        Icon(
-                            if (isRecordingAudio) Icons.Outlined.StopCircle else Icons.Outlined.Mic,
-                            contentDescription = if (isRecordingAudio) "Stop voice recording" else "Record voice note",
-                            tint = if (isRecordingAudio) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
+                        .testTag("editor_save_btn")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                                )
+                            )
+                            .padding(horizontal = 18.dp, vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                "Save",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 }
             }
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Date, Time & Private Toggle Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        if (!isInitialized) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                AssistChip(
-                    onClick = { showDatePicker = true },
-                    label = { Text("${DayNoteDates.formatMediumEpochDay(dateEpochDay)} • ${DayNoteDates.formatTimeMillis(timeMillis)}") },
-                    leadingIcon = { Icon(Icons.Outlined.CalendarToday, null, modifier = Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = isPrivate,
-                    onClick = { isPrivate = !isPrivate },
-                    label = { Text(if (isPrivate) "Private" else "Standard") },
-                    leadingIcon = {
-                        Icon(
-                            if (isPrivate) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                SkeletonBox(modifier = Modifier.fillMaxWidth(0.5f).height(34.dp), cornerRadius = 12.dp)
+                SkeletonJournalCard()
+                SkeletonBox(modifier = Modifier.fillMaxWidth().height(180.dp), cornerRadius = 18.dp)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Date, Time & Private Toggle Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AssistChip(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        label = { Text("${DayNoteDates.formatMediumEpochDay(dateEpochDay)} • ${DayNoteDates.formatTimeMillis(timeMillis)}") },
+                        leadingIcon = { Icon(Icons.Outlined.CalendarToday, null, modifier = Modifier.size(16.dp)) }
+                    )
+                    FilterChip(
+                        selected = isPrivate,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isPrivate = !isPrivate
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        label = { Text(if (isPrivate) "Private" else "Standard") },
+                        leadingIcon = {
+                            Icon(
+                                if (isPrivate) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
+
+                // Distraction-free Borderless Writing Canvas Card
+                EditorialCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = 14.dp
+                ) {
+                    TextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        placeholder = {
+                            Text(
+                                "Give this day a title…",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(textAlign = textAlignResolved),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("editor_title_input"),
+                        singleLine = false,
+                        maxLines = 3
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+
+                    if (showPreviewMode) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Formatted Preview", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(8.dp))
+                            InteractiveRichNoteContent(
+                                raw = bodyValue.text.ifBlank { "Nothing written yet." },
+                                onToggleChecklist = { lineIdx ->
+                                    val toggled = toggleChecklistLine(bodyValue.text, lineIdx)
+                                    bodyValue = TextFieldValue(toggled, TextRange(toggled.length))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        TextField(
+                            value = bodyValue,
+                            onValueChange = { next ->
+                                if (next.text != bodyValue.text && (next.text.length - bodyValue.text.length).let { it > 4 || it < -4 }) {
+                                    undoStack.add(bodyValue.text)
+                                    if (undoStack.size > 40) undoStack.removeAt(0)
+                                    redoStack.clear()
+                                }
+                                bodyValue = next
+                            },
+                            placeholder = {
+                                Text(
+                                    "Begin writing your story, thoughts, and quiet details…",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = textAlignResolved),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 220.dp)
+                                .testTag("editor_body_input")
                         )
                     }
-                )
-            }
-
-            // Title Input
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = { Text("Give this day a title…", style = MaterialTheme.typography.headlineSmall) },
-                textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = textAlignResolved),
-                modifier = Modifier.fillMaxWidth().testTag("editor_title_input"),
-                singleLine = false,
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            // Mood Selector
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Mood (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoodPickerStrip(
-                    selectedMoodKey = moodKey,
-                    onSelectMood = { selected ->
-                        moodKey = if (moodKey == selected.key) "" else selected.key
-                    }
-                )
-                if (moodKey == MoodOption.CUSTOM.key) {
-                    OutlinedTextField(
-                        value = customMoodLabel,
-                        onValueChange = { customMoodLabel = it },
-                        label = { Text("Custom mood word") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
-            }
 
-            // Main Editorial Writing Surface or Rich Preview
-            if (showPreviewMode) {
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Formatted Preview", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = parseRichEditorialText(bodyValue.text.ifBlank { "Nothing written yet." }),
-                        style = MaterialTheme.typography.bodyLarge.copy(textAlign = textAlignResolved),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            } else {
-                OutlinedTextField(
-                    value = bodyValue,
-                    onValueChange = { next ->
-                        if (next.text != bodyValue.text && (next.text.length - bodyValue.text.length).let { it > 4 || it < -4 }) {
-                            undoStack.add(bodyValue.text)
-                            if (undoStack.size > 40) undoStack.removeAt(0)
-                            redoStack.clear()
-                        }
-                        bodyValue = next
-                    },
-                    placeholder = { Text("Begin writing your story, thoughts, and quiet details…") },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = textAlignResolved),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 210.dp)
-                        .testTag("editor_body_input"),
-                    shape = RoundedCornerShape(16.dp)
-                )
-            }
-
-            // Daily Diary Guided Sections
-            if (showDailySections) {
+                // Mood & Day Rating Selector
                 EditorialCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Daily Diary Sections", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = gratitudeText,
-                        onValueChange = { gratitudeText = it },
-                        label = { Text("Gratitude") },
-                        placeholder = { Text("Three things you appreciate today…") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = highlightsText,
-                        onValueChange = { highlightsText = it },
-                        label = { Text("Today's Highlights") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = accomplishmentsText,
-                        onValueChange = { accomplishmentsText = it },
-                        label = { Text("Daily Accomplishments") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = challengesText,
-                        onValueChange = { challengesText = it },
-                        label = { Text("Challenges & Lessons") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = reflectionsText,
-                        onValueChange = { reflectionsText = it },
-                        label = { Text("Personal Reflections") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                }
-            }
-
-            // Attachments Display (Photos, Videos, Voice Notes)
-            val allAttachments = existingAttachments + pendingAttachments
-            if (allAttachments.isNotEmpty()) {
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Attachments (${allAttachments.size})", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        allAttachments.forEach { att ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.width(148.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    when (att.mediaType) {
-                                        "PHOTO" -> {
-                                            AsyncImage(
-                                                model = File(att.filePath),
-                                                contentDescription = att.displayName,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(88.dp)
-                                                    .clip(RoundedCornerShape(8.dp)),
-                                                contentScale = ContentScale.Crop
-                                            )
-                                        }
-                                        "VIDEO" -> {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(88.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(Icons.Outlined.PlayCircleOutline, contentDescription = "Video attachment", modifier = Modifier.size(36.dp))
+                        Text("Mood & Day Rating", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DayRatingSelector(
+                            rating = dayRating,
+                            onRatingSelected = { dayRating = it }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    MoodPickerStrip(
+                        selectedMoodKey = moodKey,
+                        onSelectMood = { selected ->
+                            moodKey = if (moodKey == selected.key) "" else selected.key
+                        }
+                    )
+                    if (moodKey == MoodOption.CUSTOM.key) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = customMoodLabel,
+                            onValueChange = { customMoodLabel = it },
+                            label = { Text("Custom mood word") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Daily Diary Guided Sections
+                if (showDailySections) {
+                    EditorialCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Daily Diary Sections", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = gratitudeText,
+                            onValueChange = { gratitudeText = it },
+                            label = { Text("Gratitude") },
+                            placeholder = { Text("Three things you appreciate today…") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = highlightsText,
+                            onValueChange = { highlightsText = it },
+                            label = { Text("Today's Highlights") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = accomplishmentsText,
+                            onValueChange = { accomplishmentsText = it },
+                            label = { Text("Daily Accomplishments") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = challengesText,
+                            onValueChange = { challengesText = it },
+                            label = { Text("Challenges & Lessons") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = reflectionsText,
+                            onValueChange = { reflectionsText = it },
+                            label = { Text("Personal Reflections") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                    }
+                }
+
+                // Attachments Display (Photos, Videos, Voice Notes)
+                val allAttachments = existingAttachments + pendingAttachments
+                if (allAttachments.isNotEmpty()) {
+                    EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Attachments (${allAttachments.size})", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            allAttachments.forEach { att ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.width(156.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(8.dp)) {
+                                        when (att.mediaType) {
+                                            "PHOTO" -> {
+                                                AsyncImage(
+                                                    model = File(att.filePath),
+                                                    contentDescription = att.displayName,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(88.dp)
+                                                        .clip(RoundedCornerShape(10.dp)),
+                                                    contentScale = ContentScale.Crop
+                                                )
                                             }
-                                        }
-                                        else -> {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(88.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                IconButton(onClick = {
-                                                    if (playingAudioPath == att.filePath) {
-                                                        attachmentStorage.stopAudio()
-                                                        playingAudioPath = null
-                                                    } else {
-                                                        val ok = attachmentStorage.playAudio(att.filePath) { playingAudioPath = null }
-                                                        if (ok) playingAudioPath = att.filePath
+                                            "VIDEO" -> {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(88.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(Icons.Outlined.PlayCircleOutline, contentDescription = "Video attachment", modifier = Modifier.size(36.dp))
+                                                }
+                                            }
+                                            else -> {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(88.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    IconButton(onClick = {
+                                                        if (playingAudioPath == att.filePath) {
+                                                            attachmentStorage.stopAudio()
+                                                            playingAudioPath = null
+                                                        } else {
+                                                            val ok = attachmentStorage.playAudio(att.filePath) { playingAudioPath = null }
+                                                            if (ok) playingAudioPath = att.filePath
+                                                        }
+                                                    }) {
+                                                        Icon(
+                                                            if (playingAudioPath == att.filePath) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
+                                                            contentDescription = "Play voice note",
+                                                            modifier = Modifier.size(32.dp)
+                                                        )
                                                     }
-                                                }) {
-                                                    Icon(
-                                                        if (playingAudioPath == att.filePath) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
-                                                        contentDescription = "Play voice note",
-                                                        modifier = Modifier.size(32.dp)
-                                                    )
                                                 }
                                             }
                                         }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(att.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                                        IconButton(
-                                            onClick = {
-                                                if (att.id > 0L) onDeleteAttachment(att.id)
-                                                else pendingAttachments.remove(att)
-                                            },
-                                            modifier = Modifier.size(24.dp)
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Outlined.Close, contentDescription = "Remove attachment", modifier = Modifier.size(16.dp))
+                                            Text(att.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
+                                            IconButton(
+                                                onClick = {
+                                                    if (att.id > 0L) onDeleteAttachment(att.id)
+                                                    else pendingAttachments.remove(att)
+                                                }
+                                            ) {
+                                                Icon(Icons.Outlined.Close, contentDescription = "Remove attachment", modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -796,63 +957,68 @@ fun JournalEditorScreen(
                         }
                     }
                 }
-            }
 
-            // Metadata Card: Category, Tags, Weather (Manual), Location (Manual), Additional Notes
-            EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Details & Organization", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val catList = (categories.map { it.name } + listOf("Daily", "Reflections", "Gratitude", "Travel")).distinct()
-                    catList.forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat) }
+                // Metadata Card
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Details & Organization", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val catList = (categories.map { it.name } + listOf("Daily", "Reflections", "Gratitude", "Travel")).distinct()
+                        catList.forEach { cat ->
+                            FilterChip(
+                                selected = category == cat,
+                                onClick = { category = cat },
+                                shape = RoundedCornerShape(14.dp),
+                                label = { Text(cat) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = tagsText,
+                        onValueChange = { tagsText = it },
+                        label = { Text("Tags (comma separated)") },
+                        placeholder = { Text("morning, family, calm") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = weather,
+                            onValueChange = { weather = it },
+                            label = { Text("Weather (manual)") },
+                            placeholder = { Text("Sunny, 70°F") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = location,
+                            onValueChange = { location = it },
+                            label = { Text("Location (optional)") },
+                            placeholder = { Text("Home, Park…") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = tagsText,
-                    onValueChange = { tagsText = it },
-                    label = { Text("Tags (comma separated)") },
-                    placeholder = { Text("morning, family, calm") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = weather,
-                        onValueChange = { weather = it },
-                        label = { Text("Weather (manual)") },
-                        placeholder = { Text("Sunny, 70°F") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = location,
-                        onValueChange = { location = it },
-                        label = { Text("Location (optional)") },
-                        placeholder = { Text("Home, Park…") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        value = additionalNotes,
+                        onValueChange = { additionalNotes = it },
+                        label = { Text("Additional Notes") },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = additionalNotes,
-                    onValueChange = { additionalNotes = it },
-                    label = { Text("Additional Notes") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(20.dp))
         }
     }
 
@@ -878,8 +1044,9 @@ fun JournalEditorScreen(
 
     if (showDeleteConfirm && loadedEntry != null) {
         ConfirmActionDialog(
-            title = "Delete Journal Entry?",
-            message = "This will permanently remove this entry and its linked attachments from your device.",
+            title = "Move Entry to Trash?",
+            message = "This moves the entry to Trash so you can restore it anytime or permanently delete it later.",
+            confirmLabel = "Move to Trash",
             onConfirm = {
                 onDeleteEntry(loadedEntry!!.id)
                 onNavigateBack()

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -13,10 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -36,6 +40,7 @@ fun MoodTrackerScreen(
     onOpenEntry: (Long) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     var selectedMood by remember { mutableStateOf(MoodOption.CALM) }
     var customMoodText by remember { mutableStateOf("") }
     var moodNote by remember { mutableStateOf("") }
@@ -74,7 +79,7 @@ fun MoodTrackerScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Reflection disclaimer
@@ -109,6 +114,7 @@ fun MoodTrackerScreen(
                             onValueChange = { customMoodText = it },
                             label = { Text("Custom mood name") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -118,18 +124,20 @@ fun MoodTrackerScreen(
                         onValueChange = { moodNote = it },
                         label = { Text("Mood reflection note (optional)") },
                         placeholder = { Text("What influenced this feeling?") },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().testTag("mood_note_input"),
                         minLines = 2
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onLogMood(selectedMood.key, customMoodText, moodNote)
                             moodNote = ""
                             customMoodText = ""
                         },
-                        modifier = Modifier.fillMaxWidth().testTag("save_mood_btn"),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_mood_btn"),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("Save Mood Check-in")
                     }
@@ -170,9 +178,21 @@ fun MoodTrackerScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("${opt?.symbol ?: "•"} ${opt?.label ?: key}", style = MaterialTheme.typography.labelLarge)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .clip(CircleShape)
+                                                    .background(barColor)
+                                            )
+                                            Text(opt?.label ?: key, style = MaterialTheme.typography.labelLarge)
+                                        }
                                         Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Canvas(modifier = Modifier.fillMaxWidth().height(10.dp)) {

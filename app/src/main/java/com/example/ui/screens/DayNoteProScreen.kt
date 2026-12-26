@@ -49,16 +49,17 @@ fun DayNoteProScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Current Entitlement Card
             item {
-                EditorialCard(
-                    containerColor = if (billingState.isProEntitled) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                StaggeredEntrance(index = 0) {
+                    EditorialCard(
+                        containerColor = if (billingState.isProEntitled) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(
                             if (billingState.isProEntitled) Icons.Outlined.Verified else Icons.Outlined.WorkspacePremium,
@@ -87,6 +88,7 @@ fun DayNoteProScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(billingState.errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
+                }
                 }
             }
 
@@ -145,8 +147,8 @@ fun DayNoteProScreen(
                                 Button(
                                     enabled = activity != null && !billingState.isProEntitled,
                                     onClick = { if (activity != null) onPurchasePlan(activity, offer) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.testTag("purchase_${offer.productId}")
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("purchase_${offer.productId}")
                                 ) {
                                     Text(if (billingState.isProEntitled) "Active" else "Select")
                                 }
@@ -164,14 +166,14 @@ fun DayNoteProScreen(
                 ) {
                     OutlinedButton(
                         onClick = onRestorePurchases,
-                        modifier = Modifier.weight(1f).testTag("restore_purchases_btn"),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("restore_purchases_btn"),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Restore Purchases")
                     }
                     OutlinedButton(
                         onClick = onManageSubscription,
-                        modifier = Modifier.weight(1f).testTag("manage_subscription_btn"),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("manage_subscription_btn"),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Manage in Play")

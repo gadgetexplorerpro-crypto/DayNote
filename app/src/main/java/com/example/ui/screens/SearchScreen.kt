@@ -2,23 +2,34 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.entity.*
 import com.example.data.model.MoodOption
+import com.example.data.model.ThemeMode
 import com.example.data.model.UserPreferences
 import com.example.ui.components.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     entries: List<JournalEntryEntity>,
@@ -37,28 +48,52 @@ fun SearchScreen(
     onDeleteTag: (Long) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val isDark = when (preferences.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
     var query by remember { mutableStateOf("") }
     var contentType by remember { mutableStateOf("All") } // All, Journal, Memories, Notes, Quotes
+    var dateFilter by remember { mutableStateOf("Any Date") } // Any Date, Today, This Week, This Month, Custom
+    var customDateEpoch by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var selectedMood by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var pinnedOnly by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf("Newest") }
     var showManageOrgDialog by remember { mutableStateOf(false) }
 
-    val matchingEntries = remember(entries, query, contentType, selectedMood, selectedCategory, selectedTag, favoritesOnly, sortBy) {
-        if (contentType != "All" && contentType != "Journal") emptyList()
+    val today = remember { LocalDate.now() }
+    val todayEpoch = remember(today) { today.toEpochDay() }
+    val weekStartEpoch = remember(today) { today.minusDays(6).toEpochDay() }
+    val monthStartEpoch = remember(today) { today.withDayOfMonth(1).toEpochDay() }
+    val zoneId = remember { ZoneId.systemDefault() }
+
+    fun matchesDateEpoch(epochDay: Long): Boolean = when (dateFilter) {
+        "Today" -> epochDay == todayEpoch
+        "This Week" -> epochDay in weekStartEpoch..todayEpoch
+        "This Month" -> epochDay >= monthStartEpoch
+        "Custom" -> customDateEpoch == null || epochDay == customDateEpoch
+        else -> true
+    }
+
+    val matchingEntries = remember(entries, query, contentType, dateFilter, customDateEpoch, selectedMood, selectedCategory, selectedTag, favoritesOnly, pinnedOnly, sortBy) {
+        if ((contentType != "All" && contentType != "Journal") || pinnedOnly) emptyList()
         else entries.filter { e ->
             val qOk = query.isBlank() ||
                 e.title.contains(query, ignoreCase = true) ||
                 e.content.contains(query, ignoreCase = true) ||
                 e.tagsCsv.contains(query, ignoreCase = true) ||
                 e.category.contains(query, ignoreCase = true)
+            val dOk = matchesDateEpoch(e.dateEpochDay)
             val mOk = selectedMood == null || e.moodKey == selectedMood
             val cOk = selectedCategory == null || e.category.equals(selectedCategory, ignoreCase = true)
             val tOk = selectedTag == null || e.tagsCsv.contains(selectedTag!!, ignoreCase = true)
             val fOk = !favoritesOnly || e.isFavorite
-            qOk && mOk && cOk && tOk && fOk
+            qOk && dOk && mOk && cOk && tOk && fOk
         }.let { list ->
             when (sortBy) {
                 "Oldest" -> list.sortedBy { it.dateEpochDay }
@@ -69,28 +104,38 @@ fun SearchScreen(
         }
     }
 
-    val matchingMemories = remember(memories, query, contentType, selectedTag, favoritesOnly) {
-        if (contentType != "All" && contentType != "Memories") emptyList()
+    val matchingMemories = remember(memories, query, contentType, dateFilter, customDateEpoch, selectedTag, favoritesOnly, pinnedOnly) {
+        if ((contentType != "All" && contentType != "Memories") || pinnedOnly) emptyList()
         else memories.filter { m ->
             val qOk = query.isBlank() || m.title.contains(query, ignoreCase = true) || m.description.contains(query, ignoreCase = true) || m.tagsCsv.contains(query, ignoreCase = true)
+            val dOk = matchesDateEpoch(m.dateEpochDay)
             val tOk = selectedTag == null || m.tagsCsv.contains(selectedTag!!, ignoreCase = true)
             val fOk = !favoritesOnly || m.isFavorite
-            qOk && tOk && fOk
+            qOk && dOk && tOk && fOk
         }
     }
 
-    val matchingNotes = remember(notes, query, contentType, selectedTag, favoritesOnly) {
+    val matchingNotes = remember(notes, query, contentType, dateFilter, customDateEpoch, selectedTag, favoritesOnly, pinnedOnly, sortBy) {
         if (contentType != "All" && contentType != "Notes") emptyList()
         else notes.filter { n ->
+            val noteEpoch = Instant.ofEpochMilli(n.updatedAt).atZone(zoneId).toLocalDate().toEpochDay()
             val qOk = query.isBlank() || n.title.contains(query, ignoreCase = true) || n.content.contains(query, ignoreCase = true) || n.tagsCsv.contains(query, ignoreCase = true)
+            val dOk = matchesDateEpoch(noteEpoch)
             val tOk = selectedTag == null || n.tagsCsv.contains(selectedTag!!, ignoreCase = true)
             val fOk = !favoritesOnly || n.isFavorite
-            qOk && tOk && fOk
+            val pOk = !pinnedOnly || n.isPinned
+            qOk && dOk && tOk && fOk && pOk
+        }.let { list ->
+            when (sortBy) {
+                "Oldest" -> list.sortedBy { it.updatedAt }
+                "Title" -> list.sortedBy { it.title.lowercase() }
+                else -> list.sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenByDescending { it.updatedAt })
+            }
         }
     }
 
-    val matchingQuotes = remember(quotes, query, contentType, favoritesOnly) {
-        if (contentType != "All" && contentType != "Quotes") emptyList()
+    val matchingQuotes = remember(quotes, query, contentType, favoritesOnly, pinnedOnly, dateFilter) {
+        if ((contentType != "All" && contentType != "Quotes") || pinnedOnly || dateFilter != "Any Date") emptyList()
         else quotes.filter { q ->
             val qOk = query.isBlank() || q.text.contains(query, ignoreCase = true) || q.author.contains(query, ignoreCase = true)
             val fOk = !favoritesOnly || q.isFavorite
@@ -119,29 +164,19 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search entries, memories, notes, quotes, tags…") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("global_search_input")
+                SleekSearchBarField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search entries, memories, notes, quotes, tags…",
+                    modifier = Modifier.testTag("global_search_input")
                 )
             }
 
-            // Content Type Chips
+            // Content Type, Favorites & Pinned Chips
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -155,9 +190,50 @@ fun SearchScreen(
                         )
                     }
                     FilterChip(
+                        selected = pinnedOnly,
+                        onClick = { pinnedOnly = !pinnedOnly },
+                        label = { Text("Pinned") },
+                        leadingIcon = { Icon(Icons.Outlined.PushPin, null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("search_pinned_chip")
+                    )
+                    FilterChip(
                         selected = favoritesOnly,
                         onClick = { favoritesOnly = !favoritesOnly },
                         label = { Text("Favorites") }
+                    )
+                }
+            }
+
+            // Date Range Filter Row
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("Any Date", "Today", "This Week", "This Month").forEach { dLabel ->
+                        FilterChip(
+                            selected = dateFilter == dLabel,
+                            onClick = {
+                                dateFilter = dLabel
+                                if (dLabel != "Custom") customDateEpoch = null
+                            },
+                            label = { Text(dLabel) }
+                        )
+                    }
+                    FilterChip(
+                        selected = dateFilter == "Custom" && customDateEpoch != null,
+                        onClick = { showDatePicker = true },
+                        leadingIcon = { Icon(Icons.Outlined.Event, null, modifier = Modifier.size(16.dp)) },
+                        label = {
+                            Text(
+                                if (dateFilter == "Custom" && customDateEpoch != null) {
+                                    DayNoteDates.formatShortEpochDay(customDateEpoch!!)
+                                } else {
+                                    "Pick Date"
+                                }
+                            )
+                        },
+                        modifier = Modifier.testTag("search_pick_date_chip")
                     )
                 }
             }
@@ -175,13 +251,18 @@ fun SearchScreen(
                         FilterChip(
                             selected = selectedCategory == cat.name,
                             onClick = { selectedCategory = if (selectedCategory == cat.name) null else cat.name },
-                            label = { Text(if (cat.isPrivateCategory) "🔒 ${cat.name}" else cat.name) }
+                            leadingIcon = if (cat.isPrivateCategory) {
+                                { Icon(Icons.Outlined.Lock, contentDescription = "Private category", modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(cat.name) }
                         )
                     }
                     tags.forEach { t ->
                         FilterChip(
                             selected = selectedTag == t.name,
                             onClick = { selectedTag = if (selectedTag == t.name) null else t.name },
+                            shape = RoundedCornerShape(14.dp),
                             label = { Text("#${t.name}") }
                         )
                     }
@@ -189,7 +270,16 @@ fun SearchScreen(
                         FilterChip(
                             selected = selectedMood == m.key,
                             onClick = { selectedMood = if (selectedMood == m.key) null else m.key },
-                            label = { Text("${m.symbol} ${m.label}") }
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(m.colorHex))
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(m.label) }
                         )
                     }
                 }
@@ -206,20 +296,20 @@ fun SearchScreen(
             } else {
                 if (matchingEntries.isNotEmpty()) {
                     item { EditorialSectionHeader(title = "Journal Entries (${matchingEntries.size})") }
-                    items(matchingEntries.size) { i ->
-                        val entry = matchingEntries[i]
-                        CompactJournalEntryCard(
-                            entry = entry,
-                            hidePrivatePreview = preferences.hidePrivatePreviews,
-                            onClick = { onOpenEntry(entry.id) }
-                        )
+                    items(matchingEntries, key = { "entry_${it.id}" }) { entry ->
+                        Box(modifier = Modifier.animateItem()) {
+                            CompactJournalEntryCard(
+                                entry = entry,
+                                hidePrivatePreview = preferences.hidePrivatePreviews,
+                                onClick = { onOpenEntry(entry.id) }
+                            )
+                        }
                     }
                 }
                 if (matchingMemories.isNotEmpty()) {
                     item { EditorialSectionHeader(title = "Memories (${matchingMemories.size})") }
-                    items(matchingMemories.size) { i ->
-                        val m = matchingMemories[i]
-                        EditorialCard(onClick = onOpenMemories, modifier = Modifier.fillMaxWidth()) {
+                    items(matchingMemories, key = { "memory_${it.id}" }) { m ->
+                        EditorialCard(onClick = onOpenMemories, modifier = Modifier.fillMaxWidth().animateItem()) {
                             Text("${DayNoteDates.formatMediumEpochDay(m.dateEpochDay)} • ${m.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(m.title, style = MaterialTheme.typography.titleMedium)
                             if (m.description.isNotBlank()) Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
@@ -228,10 +318,36 @@ fun SearchScreen(
                 }
                 if (matchingNotes.isNotEmpty()) {
                     item { EditorialSectionHeader(title = "Notes (${matchingNotes.size})") }
-                    items(matchingNotes.size) { i ->
-                        val n = matchingNotes[i]
-                        EditorialCard(onClick = onOpenNotes, modifier = Modifier.fillMaxWidth()) {
-                            Text(n.noteType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    items(matchingNotes, key = { "note_${it.id}" }) { n ->
+                        val (bgColor, borderColor) = resolveNoteCardColors(
+                            n.colorLabel,
+                            isDark,
+                            MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                        EditorialCard(
+                            onClick = onOpenNotes,
+                            containerColor = bgColor,
+                            borderColor = borderColor,
+                            modifier = Modifier.fillMaxWidth().animateItem()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (n.isPinned) {
+                                    Icon(
+                                        Icons.Filled.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Text(
+                                    "${n.noteType} • ${DayNoteDates.formatTimeMillis(n.updatedAt)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(n.title, style = MaterialTheme.typography.titleMedium)
                             if (n.content.isNotBlank()) Text(n.content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
@@ -239,15 +355,37 @@ fun SearchScreen(
                 }
                 if (matchingQuotes.isNotEmpty()) {
                     item { EditorialSectionHeader(title = "Quotes (${matchingQuotes.size})") }
-                    items(matchingQuotes.take(8).size) { i ->
-                        val q = matchingQuotes[i]
-                        EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    items(matchingQuotes.take(8), key = { "quote_${it.id}" }) { q ->
+                        EditorialCard(modifier = Modifier.fillMaxWidth().animateItem()) {
                             Text("\"${q.text}\"", style = MaterialTheme.typography.bodyMedium)
                             Text("— ${q.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = (customDateEpoch ?: todayEpoch) * 86_400_000L
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { ms ->
+                        customDateEpoch = ms / 86_400_000L
+                        dateFilter = "Custom"
+                    }
+                    showDatePicker = false
+                }) { Text("Apply Date") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
         }
     }
 

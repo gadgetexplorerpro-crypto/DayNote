@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,21 +49,30 @@ fun CalendarScreen(
     preferences: UserPreferences,
     onCreateEntryForDate: (Long) -> Unit,
     onOpenEntry: (Long) -> Unit,
-    onOpenMemories: () -> Unit
+    onOpenMemories: () -> Unit,
+    notes: List<NoteEntity> = emptyList(),
+    onOpenNotes: () -> Unit = {}
 ) {
     var viewMode by remember { mutableStateOf("Monthly") } // Monthly, Weekly, Daily
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var visibleMonth by remember { mutableStateOf(YearMonth.from(selectedDate)) }
-    var contentFilter by remember { mutableStateOf("All") } // All, Journal, Memories, Moods, Habits
+    var contentFilter by remember { mutableStateOf("All") } // All, Journal, Notes, Memories, Moods, Habits
     var showJumpDatePicker by remember { mutableStateOf(false) }
 
     val selectedEpoch = selectedDate.toEpochDay()
+    val zoneId = remember { java.time.ZoneId.systemDefault() }
     val entriesByDay = remember(entries) { entries.groupBy { it.dateEpochDay } }
+    val notesByDay = remember(notes) {
+        notes.filter { !it.isArchived }.groupBy { n ->
+            java.time.Instant.ofEpochMilli(n.updatedAt).atZone(zoneId).toLocalDate().toEpochDay()
+        }
+    }
     val moodsByDay = remember(moods) { moods.groupBy { it.dateEpochDay } }
     val memoriesByDay = remember(memories) { memories.groupBy { it.dateEpochDay } }
     val completionsByDay = remember(habitCompletions) { habitCompletions.groupBy { it.dateEpochDay } }
 
     val dayEntries = entriesByDay[selectedEpoch].orEmpty()
+    val dayNotes = notesByDay[selectedEpoch].orEmpty()
     val dayMoods = moodsByDay[selectedEpoch].orEmpty()
     val dayMemories = memoriesByDay[selectedEpoch].orEmpty()
     val dayCompletions = completionsByDay[selectedEpoch].orEmpty()
@@ -71,7 +84,7 @@ fun CalendarScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -206,6 +219,7 @@ fun CalendarScreen(
                                     val isSelected = date == selectedDate
                                     val isToday = date == LocalDate.now()
                                     val hasEntry = entriesByDay[ep]?.isNotEmpty() == true
+                                    val hasNote = notesByDay[ep]?.isNotEmpty() == true
                                     val moodForDay = moodsByDay[ep]?.firstOrNull()?.moodKey
                                         ?: entriesByDay[ep]?.firstOrNull { it.moodKey.isNotBlank() }?.moodKey
                                     val hasMemory = memoriesByDay[ep]?.isNotEmpty() == true
@@ -213,21 +227,25 @@ fun CalendarScreen(
 
                                     val moodDotColor = moodForDay?.let { MoodOption.fromKey(it)?.colorHex }?.let { Color(it) }
 
+                                    val tileBg by animateColorAsState(
+                                        targetValue = when {
+                                            isSelected -> MaterialTheme.colorScheme.primary
+                                            isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            else -> Color.Transparent
+                                        },
+                                        animationSpec = tween(200),
+                                        label = "calendar_tile_bg"
+                                    )
+
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                when {
-                                                    isSelected -> MaterialTheme.colorScheme.primary
-                                                    isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                                    else -> Color.Transparent
-                                                }
-                                            )
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(tileBg)
                                             .then(
                                                 if (isToday && !isSelected) {
-                                                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                                                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
                                                 } else Modifier
                                             )
                                             .clickable { selectedDate = date },
@@ -242,7 +260,7 @@ fun CalendarScreen(
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            if (hasEntry) {
+                                            if (hasEntry || hasNote) {
                                                 Box(
                                                     Modifier
                                                         .size(5.dp)
@@ -304,7 +322,7 @@ fun CalendarScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("All", "Journal", "Memories", "Moods", "Habits").forEach { filter ->
+                listOf("All", "Journal", "Notes", "Memories", "Moods", "Habits").forEach { filter ->
                     FilterChip(
                         selected = contentFilter == filter,
                         onClick = { contentFilter = filter },
@@ -324,7 +342,7 @@ fun CalendarScreen(
                 Column {
                     Text(DayNoteDates.formatFullDate(selectedDate), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "${dayEntries.size} entries • ${dayMemories.size} memories • ${dayCompletions.size} habits done",
+                        "${dayEntries.size} entries • ${dayNotes.size} notes • ${dayMemories.size} memories • ${dayCompletions.size} habits",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -406,7 +424,19 @@ fun CalendarScreen(
                     Text("Completed Habits (${dayCompletions.size})", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
                     dayCompletions.forEach { c ->
-                        Text("✓ ${habitMap[c.habitId]?.name ?: "Habit"}", style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "Completed",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(habitMap[c.habitId]?.name ?: "Habit", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -429,12 +459,51 @@ fun CalendarScreen(
             }
         }
 
+        // Notes updated on selected date
+        if ((contentFilter == "All" || contentFilter == "Notes") && dayNotes.isNotEmpty()) {
+            item {
+                EditorialCard(onClick = onOpenNotes, modifier = Modifier.fillMaxWidth()) {
+                    Text("Notes Updated (${dayNotes.size})", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    dayNotes.forEach { n ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (n.isPinned) {
+                                Icon(
+                                    Icons.Filled.PushPin,
+                                    contentDescription = "Pinned",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = n.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (n.content.isNotBlank()) {
+                            Text(
+                                n.content,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+
         // Empty day state
-        if (dayEntries.isEmpty() && dayMoods.isEmpty() && dayMemories.isEmpty() && dayCompletions.isEmpty()) {
+        if (dayEntries.isEmpty() && dayNotes.isEmpty() && dayMoods.isEmpty() && dayMemories.isEmpty() && dayCompletions.isEmpty()) {
             item {
                 EditorialEmptyState(
                     title = "Quiet Page on ${DayNoteDates.formatShortEpochDay(selectedEpoch)}",
-                    subtitle = "No journal entries, moods, or memories recorded for this date yet.",
+                    subtitle = "No journal entries, notes, moods, or memories recorded for this date yet.",
                     icon = Icons.Outlined.EditCalendar,
                     actionLabel = "Create Entry for This Date",
                     onActionClick = { onCreateEntryForDate(selectedEpoch) }

@@ -31,7 +31,7 @@ import com.example.data.local.entity.*
         AttachmentEntity::class,
         JournalTemplateEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DayNoteDatabase : RoomDatabase() {
@@ -50,7 +50,14 @@ abstract class DayNoteDatabase : RoomDatabase() {
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Forward migration hook reserved for future schema upgrades without data loss.
+                db.execSQL("ALTER TABLE journal_entries ADD COLUMN dayRating INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE journal_entries ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE journal_entries ADD COLUMN deletedAt INTEGER")
+                db.execSQL("ALTER TABLE notes ADD COLUMN colorLabel TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE notes ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN deletedAt INTEGER")
+                db.execSQL("ALTER TABLE memories ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE memories ADD COLUMN deletedAt INTEGER")
             }
         }
 

@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -14,7 +20,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +42,7 @@ fun AppLockScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
+    val haptics = LocalHapticFeedback.current
     var pinInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var showRecoveryDialog by remember { mutableStateOf(false) }
@@ -57,28 +68,43 @@ fun AppLockScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(72.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                )
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = "DayNote Locked",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(30.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
                 Text(
                     text = "DayNote is Locked",
                     style = MaterialTheme.typography.headlineMedium
@@ -90,23 +116,33 @@ fun AppLockScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Spacer(Modifier.height(28.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     repeat(4) { idx ->
                         val filled = idx < pinInput.length
+                        val dotColor by animateColorAsState(
+                            targetValue = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            label = "pin_dot_color_$idx"
+                        )
+                        val dotScale by animateFloatAsState(
+                            targetValue = if (filled) 1.2f else 1f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            label = "pin_dot_scale_$idx"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(16.dp)
+                                .graphicsLayer {
+                                    scaleX = dotScale
+                                    scaleY = dotScale
+                                }
                                 .clip(CircleShape)
-                                .background(
-                                    if (filled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant
-                                )
+                                .background(dotColor)
                         )
                     }
                 }
                 if (errorText != null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     Text(
                         text = errorText!!,
                         style = MaterialTheme.typography.bodySmall,
@@ -131,6 +167,7 @@ fun AppLockScreen(
                             PinKeyButton(
                                 label = digit,
                                 onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     errorText = null
                                     if (pinInput.length < 4) {
                                         val next = pinInput + digit
@@ -154,6 +191,7 @@ fun AppLockScreen(
                     if (biometricReady && activity != null) {
                         IconButton(
                             onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 PinSecurityManager.authenticateWithBiometric(
                                     activity = activity,
                                     onSuccess = onBiometricSuccess,
@@ -178,6 +216,7 @@ fun AppLockScreen(
                     PinKeyButton(
                         label = "0",
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             errorText = null
                             if (pinInput.length < 4) {
                                 val next = pinInput + "0"
@@ -193,7 +232,10 @@ fun AppLockScreen(
                     )
 
                     IconButton(
-                        onClick = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
+                        },
                         modifier = Modifier
                             .size(70.dp)
                             .testTag("lock_backspace_btn")
@@ -226,6 +268,7 @@ fun AppLockScreen(
 
         AlertDialog(
             onDismissRequest = { showRecoveryDialog = false },
+            shape = MaterialTheme.shapes.large,
             title = { Text("Recover Journal Access") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,15 +317,32 @@ fun AppLockScreen(
 
 @Composable
 private fun PinKeyButton(label: String, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "pin_key_scale"
+    )
     Surface(
         modifier = Modifier
-            .size(70.dp)
+            .size(72.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick
+            )
             .testTag("pin_key_$label"),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

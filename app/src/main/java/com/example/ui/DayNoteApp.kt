@@ -1,6 +1,11 @@
 package com.example.ui
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,25 +23,23 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
+import com.example.data.local.entity.NoteEntity
+import com.example.ui.components.FloatingBottomNavBar
+import com.example.ui.components.FloatingNavItem
+import com.example.ui.components.MovableAddEntryFabOverlay
+import com.example.ui.components.toggleChecklistLine
 import com.example.ui.screens.*
 import com.example.ui.theme.DayNoteTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
-private data class BottomNavTab(
-    val route: String,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
 private val MAIN_TABS = listOf(
-    BottomNavTab("tab_home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    BottomNavTab("tab_journal", "Journal", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
-    BottomNavTab("tab_calendar", "Calendar", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    BottomNavTab("tab_memories", "Memories", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary),
-    BottomNavTab("tab_profile", "Profile", Icons.Filled.Person, Icons.Outlined.Person)
+    FloatingNavItem("tab_home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    FloatingNavItem("tab_journal", "Journal", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
+    FloatingNavItem("tab_calendar", "Calendar", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    FloatingNavItem("tab_memories", "Memories", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary),
+    FloatingNavItem("tab_profile", "Profile", Icons.Filled.Person, Icons.Outlined.Person)
 )
 
 @Composable
@@ -45,13 +48,16 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val isLocked by viewModel.isLocked.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val trashedEntries by viewModel.trashedEntries.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val moods by viewModel.moods.collectAsStateWithLifecycle()
     val memories by viewModel.memories.collectAsStateWithLifecycle()
+    val trashedMemories by viewModel.trashedMemories.collectAsStateWithLifecycle()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val albumItems by viewModel.albumItems.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val trashedNotes by viewModel.trashedNotes.collectAsStateWithLifecycle()
     val gratitudeEntries by viewModel.gratitudeEntries.collectAsStateWithLifecycle()
     val habits by viewModel.habits.collectAsStateWithLifecycle()
     val habitCompletions by viewModel.habitCompletions.collectAsStateWithLifecycle()
@@ -65,6 +71,7 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val billingState by viewModel.billingState.collectAsStateWithLifecycle()
+    val trashedCount = trashedEntries.size + trashedMemories.size + trashedNotes.size
 
     val snackbarHostState = remember { SnackbarHostState() }
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -122,12 +129,28 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                 )
             }
 
+            var showOnboardingOverride by remember { mutableStateOf(false) }
+            val hasExistingData = entries.isNotEmpty() || notes.isNotEmpty() || memories.isNotEmpty()
+            LaunchedEffect(preferences.hasCompletedOnboarding, hasExistingData) {
+                if (!preferences.hasCompletedOnboarding && hasExistingData) {
+                    viewModel.completeOnboarding()
+                }
+            }
+
             if (isLocked) {
                 AppLockScreen(
                     preferences = preferences,
                     onVerifyPin = viewModel::verifyPinAndUnlock,
                     onBiometricSuccess = viewModel::unlockViaBiometric,
                     onVerifyRecovery = viewModel::verifyRecoveryAndResetPin
+                )
+            } else if (showOnboardingOverride || (!preferences.hasCompletedOnboarding && !hasExistingData)) {
+                OnboardingScreen(
+                    userName = preferences.profileName,
+                    onFinish = {
+                        showOnboardingOverride = false
+                        viewModel.completeOnboarding()
+                    }
                 )
             } else {
 
@@ -164,16 +187,9 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useRail && isMainTab) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        header = {
-                            FloatingActionButton(
-                                onClick = { openEditor(templateId = preferences.defaultTemplateId) },
-                                modifier = Modifier.padding(top = 12.dp).testTag("fab_add_entry")
-                            ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Add Entry")
-                            }
-                        }
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
+                        Spacer(Modifier.height(12.dp))
                         MAIN_TABS.forEach { tab ->
                             val selected = currentRoute == tab.route
                             NavigationRailItem(
@@ -196,55 +212,42 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                     modifier = Modifier.weight(1f),
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     contentWindowInsets = WindowInsets.safeDrawing,
-                    floatingActionButton = {
-                        if (isMainTab && !useRail) {
-                            ExtendedFloatingActionButton(
-                                onClick = { openEditor(templateId = preferences.defaultTemplateId) },
-                                icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                text = { Text("Add Entry") },
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.testTag("fab_add_entry")
-                            )
-                        }
-                    },
                     bottomBar = {
                         if (isMainTab && !useRail) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                windowInsets = WindowInsets.navigationBars
-                            ) {
-                                MAIN_TABS.forEach { tab ->
-                                    val selected = currentRoute == tab.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateTab(tab.route) },
-                                        icon = {
-                                            Icon(
-                                                if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
-                                            )
-                                        },
-                                        label = { Text(tab.label) },
-                                        modifier = Modifier.testTag("nav_${tab.route}")
-                                    )
-                                }
-                            }
+                            FloatingBottomNavBar(
+                                items = MAIN_TABS,
+                                currentRoute = currentRoute,
+                                onSelect = { navigateTab(it) }
+                            )
                         }
                     }
                 ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = "tab_home",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(if (isMainTab) innerPadding else PaddingValues(0.dp))
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = "tab_home",
+                            enterTransition = {
+                                fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 18 }
+                            },
+                            exitTransition = {
+                                fadeOut(tween(180))
+                            },
+                            popEnterTransition = {
+                                fadeIn(tween(200))
+                            },
+                            popExitTransition = {
+                                fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 18 }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(if (isMainTab) innerPadding else PaddingValues(0.dp))
+                        ) {
                         composable("tab_home") {
                             HomeScreen(
                                 preferences = preferences,
                                 stats = stats,
                                 entries = entries,
+                                notes = notes,
                                 draft = draft,
                                 memories = memories,
                                 moods = moods,
@@ -252,6 +255,19 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                                 prompts = prompts,
                                 quotes = quotes,
                                 onQuickWrite = { promptText -> openEditor(prompt = promptText) },
+                                onQuickAddNote = { title, content, colorLabel ->
+                                    viewModel.saveNote(
+                                        NoteEntity(
+                                            title = title,
+                                            content = content,
+                                            colorLabel = colorLabel
+                                        )
+                                    )
+                                },
+                                onToggleNoteChecklist = { note, lineIdx ->
+                                    val updated = toggleChecklistLine(note.content, lineIdx)
+                                    viewModel.saveNote(note.copy(content = updated), silent = true)
+                                },
                                 onResumeDraft = { openEditor(resume = true) },
                                 onOpenEntry = { id -> openEditor(entryId = id) },
                                 onOpenDailyDiary = { openEditor(dailyDiary = true) },
@@ -275,6 +291,8 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                                 onToggleFavorite = viewModel::toggleEntryFavorite,
                                 onOpenDailyDiary = { openEditor(dailyDiary = true) },
                                 onOpenSearch = { navController.navigate("search") },
+                                trashedCount = trashedCount,
+                                onOpenTrash = { navController.navigate("trash") },
                                 onSaveCustomTemplate = viewModel::saveCustomTemplate,
                                 onDeleteCustomTemplate = viewModel::deleteCustomTemplate
                             )
@@ -291,7 +309,9 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                                 preferences = preferences,
                                 onCreateEntryForDate = { epoch -> openEditor(dateEpoch = epoch) },
                                 onOpenEntry = { id -> openEditor(entryId = id) },
-                                onOpenMemories = { navigateTab("tab_memories") }
+                                onOpenMemories = { navigateTab("tab_memories") },
+                                notes = notes,
+                                onOpenNotes = { navController.navigate("notes") }
                             )
                         }
 
@@ -364,7 +384,9 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                                 onDeleteAccount = { viewModel.deleteAccount(credentialManager) },
                                 onRestorePurchases = viewModel::restorePurchases,
                                 onNotify = viewModel::emitMessage,
-                                onNavigateToRoute = { route -> navController.navigate(route) }
+                                onNavigateToRoute = { route -> navController.navigate(route) },
+                                trashedCount = trashedCount,
+                                onReplayOnboarding = { showOnboardingOverride = true }
                             )
                         }
 
@@ -434,10 +456,31 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                             NotesScreen(
                                 notes = notes,
                                 attachments = attachments,
+                                preferences = preferences,
+                                trashedCount = trashedCount,
                                 attachmentStorage = viewModel.attachmentStorage,
-                                onSaveNote = viewModel::saveNote,
+                                onSaveNote = { note, atts, silent -> viewModel.saveNote(note, atts, silent) },
+                                onSaveNoteDraft = viewModel::saveNoteDraft,
+                                onClearNoteDraft = viewModel::clearNoteDraft,
                                 onDeleteNote = viewModel::deleteNote,
+                                onOpenTrash = { navController.navigate("trash") },
                                 onNotify = viewModel::emitMessage,
+                                onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable("trash") {
+                            TrashScreen(
+                                trashedEntries = trashedEntries,
+                                trashedNotes = trashedNotes,
+                                trashedMemories = trashedMemories,
+                                onRestoreEntry = viewModel::restoreJournalEntry,
+                                onDeleteEntryForever = viewModel::permanentlyDeleteJournalEntry,
+                                onRestoreNote = viewModel::restoreNote,
+                                onDeleteNoteForever = viewModel::permanentlyDeleteNote,
+                                onRestoreMemory = viewModel::restoreMemory,
+                                onDeleteMemoryForever = viewModel::permanentlyDeleteMemory,
+                                onEmptyTrash = viewModel::emptyTrash,
                                 onNavigateBack = { navController.popBackStack() }
                             )
                         }
@@ -536,6 +579,16 @@ fun DayNoteApp(viewModel: DayNoteViewModel) {
                                 onRestorePurchases = viewModel::restorePurchases,
                                 onManageSubscription = { viewModel.openManageSubscriptions(context) },
                                 onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+                        }
+
+                        if (isMainTab) {
+                            MovableAddEntryFabOverlay(
+                                onClick = { openEditor(templateId = preferences.defaultTemplateId) },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
                             )
                         }
                     }

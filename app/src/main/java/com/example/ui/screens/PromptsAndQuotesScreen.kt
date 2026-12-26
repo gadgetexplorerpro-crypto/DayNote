@@ -81,7 +81,13 @@ fun PromptsAndQuotesScreen(
         },
         floatingActionButton = {
             if (activeTab == "Prompts") {
-                FloatingActionButton(onClick = { showCustomPromptDialog = true }, modifier = Modifier.testTag("add_prompt_fab")) {
+                FloatingActionButton(
+                    onClick = { showCustomPromptDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("add_prompt_fab")
+                ) {
                     Icon(Icons.Outlined.Add, contentDescription = "Add custom prompt")
                 }
             }
@@ -92,7 +98,7 @@ fun PromptsAndQuotesScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -107,14 +113,10 @@ fun PromptsAndQuotesScreen(
                 }
             }
             item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search ${activeTab.lowercase()}…") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                SleekSearchBarField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search ${activeTab.lowercase()}…"
                 )
             }
             item {
@@ -146,17 +148,16 @@ fun PromptsAndQuotesScreen(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(prompt.text))
                                         onNotify("Prompt copied")
-                                    },
-                                    modifier = Modifier.size(32.dp)
+                                    }
                                 ) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy prompt", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy prompt", modifier = Modifier.size(19.dp))
                                 }
-                                IconButton(onClick = { onTogglePromptFavorite(prompt) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(onClick = { onTogglePromptFavorite(prompt) }) {
                                     Icon(
                                         if (prompt.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         contentDescription = "Favorite prompt",
                                         tint = if (prompt.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -166,7 +167,8 @@ fun PromptsAndQuotesScreen(
                         Spacer(Modifier.height(10.dp))
                         FilledTonalButton(
                             onClick = { onUsePromptToWrite(prompt.text) },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -188,17 +190,16 @@ fun PromptsAndQuotesScreen(
                                     onClick = {
                                         clipboard.setText(AnnotatedString("\"${quote.text}\" — ${quote.author}"))
                                         onNotify("Quote copied")
-                                    },
-                                    modifier = Modifier.size(32.dp)
+                                    }
                                 ) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy quote", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy quote", modifier = Modifier.size(19.dp))
                                 }
-                                IconButton(onClick = { onToggleQuoteFavorite(quote) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(onClick = { onToggleQuoteFavorite(quote) }) {
                                     Icon(
                                         if (quote.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         contentDescription = "Favorite quote",
                                         tint = if (quote.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }

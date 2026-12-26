@@ -73,25 +73,56 @@ object DayNoteLegalConfig {
 
     const val SUPPORT_EMAIL = "gadgetexplorerpro@gmail.com"
 
+    fun sanitizeGitHubUsername(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .removePrefix("github.com/")
+            .substringBefore(".github.io")
+            .substringBefore("/")
+            .trim()
+        return cleaned.ifBlank { DEFAULT_GITHUB_USERNAME }
+    }
+
+    fun sanitizeGitHubRepo(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .removePrefix("github.com/")
+            .let { value ->
+                when {
+                    ".github.io/" in value -> value.substringAfter(".github.io/")
+                    "/" in value -> value.substringAfter("/")
+                    else -> value
+                }
+            }
+            .substringBefore("/")
+            .removeSuffix(".git")
+            .trim()
+        return cleaned.ifBlank { DEFAULT_GITHUB_REPO }
+    }
+
+    fun buildBaseUrl(username: String, repoName: String): String {
+        val user = sanitizeGitHubUsername(username)
+        val repo = sanitizeGitHubRepo(repoName)
+        return "https://$user.github.io/$repo"
+    }
+
     fun getGitHubUsername(context: Context): String {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_GITHUB_USER, DEFAULT_GITHUB_USERNAME)
-            ?.trim()
-            ?.ifBlank { DEFAULT_GITHUB_USERNAME }
-            ?: DEFAULT_GITHUB_USERNAME
+        return sanitizeGitHubUsername(prefs.getString(KEY_GITHUB_USER, DEFAULT_GITHUB_USERNAME).orEmpty())
     }
 
     fun getGitHubRepo(context: Context): String {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO)
-            ?.trim()
-            ?.ifBlank { DEFAULT_GITHUB_REPO }
-            ?: DEFAULT_GITHUB_REPO
+        return sanitizeGitHubRepo(prefs.getString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO).orEmpty())
     }
 
     fun setGitHubRepo(context: Context, username: String, repoName: String) {
-        val user = username.trim().ifBlank { DEFAULT_GITHUB_USERNAME }
-        val repo = repoName.trim().ifBlank { DEFAULT_GITHUB_REPO }
+        val user = sanitizeGitHubUsername(username)
+        val repo = sanitizeGitHubRepo(repoName)
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_GITHUB_USER, user)
@@ -99,11 +130,16 @@ object DayNoteLegalConfig {
             .apply()
     }
 
-    fun baseUrlFromContext(context: Context): String {
-        val user = getGitHubUsername(context)
-        val repo = getGitHubRepo(context)
-        return "https://$user.github.io/$repo"
+    fun resetGitHubRepo(context: Context) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_GITHUB_USER)
+            .remove(KEY_GITHUB_REPO)
+            .apply()
     }
+
+    fun baseUrlFromContext(context: Context): String =
+        buildBaseUrl(getGitHubUsername(context), getGitHubRepo(context))
 
     fun buildGithubUrl(type: LegalDocumentType, baseUrl: String = DEFAULT_GITHUB_DOCS_BASE_URL): String {
         val normalizedBase = baseUrl.trim().trimEnd('/')

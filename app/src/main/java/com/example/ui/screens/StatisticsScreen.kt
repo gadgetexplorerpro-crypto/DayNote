@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DayNoteStats
-import com.example.data.model.MoodOption
 import com.example.ui.components.*
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -42,9 +41,38 @@ fun StatisticsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Weekly Summary Highlight
+            item {
+                StaggeredEntrance(index = 0) {
+                    EditorialCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Weekly Summary", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${stats.activeDaysThisWeek}/7 active days • ${stats.wordsThisWeek} words • ${stats.habitsCompletedThisWeek} habits",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (stats.dominantWeeklyMood.isNotBlank()) {
+                            MoodBadge(stats.dominantWeeklyMood)
+                        }
+                    }
+                }
+                }
+            }
+
             // Core Metrics Grid
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -169,7 +197,6 @@ fun StatisticsScreen(
                         val total = stats.moodCounts.values.sum().coerceAtLeast(1)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             stats.moodCounts.entries.sortedByDescending { it.value }.forEach { (key, count) ->
-                                val opt = MoodOption.fromKey(key)
                                 val pct = (count * 100) / total
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

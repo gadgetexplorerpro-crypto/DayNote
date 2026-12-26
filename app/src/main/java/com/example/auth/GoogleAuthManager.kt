@@ -121,7 +121,17 @@ object GoogleAuthManager {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "Google Sign-In failed")
+                val msg = e.localizedMessage.orEmpty()
+                val friendly = if (
+                    msg.contains("network", ignoreCase = true) ||
+                    msg.contains("Unable to resolve host", ignoreCase = true) ||
+                    msg.contains("NoCredentialException", ignoreCase = true)
+                ) {
+                    "Offline or unavailable right now. Connect to the internet once to sign in with Google."
+                } else {
+                    msg.ifBlank { "Google Sign-In failed" }
+                }
+                onAuthError(friendly)
             }
         }
     }

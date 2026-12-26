@@ -52,6 +52,25 @@ enum class MoodOption(
     }
 }
 
+enum class NoteColorLabel(
+    val key: String,
+    val label: String,
+    val swatchHex: Long
+) {
+    DEFAULT("", "Default", 0xFF9E968D),
+    LAVENDER("lavender", "Lavender", 0xFF8C78B8),
+    SAGE("sage", "Sage", 0xFF5D8A72),
+    AMBER("amber", "Amber", 0xFFD9943B),
+    ROSE("rose", "Rose", 0xFFC76D7E),
+    SKY("sky", "Sky", 0xFF5C89B5),
+    SAND("sand", "Sand", 0xFFA68B6B);
+
+    companion object {
+        fun fromKey(key: String): NoteColorLabel =
+            entries.find { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
 data class UserPreferences(
     val profileName: String = "Journaler",
     val profileBio: String = "Capturing quiet moments and everyday stories.",
@@ -76,7 +95,13 @@ data class UserPreferences(
     val activeSubscriptionSku: String = "",
     val accountEmail: String = "",
     val acceptedPrivacyAndTerms: Boolean = false,
-    val termsAcceptedAtMillis: Long = 0L
+    val termsAcceptedAtMillis: Long = 0L,
+    val hasCompletedOnboarding: Boolean = false,
+    val noteDraftTitle: String = "",
+    val noteDraftContent: String = "",
+    val noteDraftType: String = "Quick notes",
+    val noteDraftTags: String = "",
+    val noteDraftColor: String = ""
 )
 
 data class DayNoteStats(
@@ -88,6 +113,10 @@ data class DayNoteStats(
     val averageWordsPerEntry: Int = 0,
     val entriesThisMonth: Int = 0,
     val entriesThisWeek: Int = 0,
+    val wordsThisWeek: Int = 0,
+    val activeDaysThisWeek: Int = 0,
+    val habitsCompletedThisWeek: Int = 0,
+    val dominantWeeklyMood: String = "",
     val favoriteEntriesCount: Int = 0,
     val totalHabitsCompleted: Int = 0,
     val goalCompletionPercent: Int = 0,

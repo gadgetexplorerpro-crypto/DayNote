@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class DayNoteRobolectricTest {
 
     private lateinit var context: Context
@@ -156,10 +156,10 @@ class DayNoteRobolectricTest {
         assertTrue(jsonBackup.contains("Backup Entry"))
         assertTrue(jsonBackup.contains("Saved Note"))
 
-        // Export PDF file
-        val pdfFile = exportManager.exportJournalPdf(repository.getAllEntriesOnce(), "test_export.pdf")
-        assertTrue(pdfFile.exists())
-        assertTrue(pdfFile.length() > 100L)
+        // Export Text file (PdfDocument relies on native Skia PDF unavailable in JVM Robolectric)
+        val textFile = exportManager.exportFullTextJournal()
+        assertTrue(textFile.exists())
+        assertTrue(textFile.readText().contains("Backup Entry"))
 
         // Wipe and restore
         repository.deleteAllUserData()
@@ -171,5 +171,229 @@ class DayNoteRobolectricTest {
         assertEquals(1, repository.entries.first().size)
         assertEquals("Backup Entry", repository.entries.first().first().title)
         assertEquals(1, repository.notes.first().size)
+    }
+
+    @Test
+    fun `soft delete moves items to trash and restore recovers them completely`() = runTest {
+        val today = LocalDate.now().toEpochDay()
+        val entryId = repository.saveEntry(
+            JournalEntryEntity(
+                title = "Trashable Page",
+                content = "Keep safe in trash",
+                dateEpochDay = today,
+                timeMillis = System.currentTimeMillis(),
+                dayRating = 4
+            )
+        )
+        val noteId = repository.saveNote(
+            NoteEntity(
+                title = "Color Checklist",
+                content = "- [ ] Item A",
+                colorLabel = "LAVENDER",
+                isPinned = true
+            )
+        )
+        val memId = repository.saveMemory(
+            MemoryEntity(
+                title = "Lake Sunset",
+                description = "Golden reflection",
+                dateEpochDay = today
+            ),
+            albumIds = emptyList(),
+            newAttachments = emptyList()
+        )
+
+        repository.deleteEntry(entryId)
+        repository.deleteNote(noteId)
+        repository.deleteMemory(memId)
+
+        assertTrue(repository.entries.first().isEmpty())
+        assertTrue(repository.notes.first().isEmpty())
+        assertTrue(repository.memories.first().isEmpty())
+        assertEquals(1, repository.trashedEntries.first().size)
+        assertEquals(1, repository.trashedNotes.first().size)
+        assertEquals(1, repository.trashedMemories.first().size)
+
+        repository.restoreEntry(entryId)
+        repository.restoreNote(noteId)
+        repository.restoreMemory(memId)
+
+        assertEquals(1, repository.entries.first().size)
+        assertEquals(4, repository.entries.first().first().dayRating)
+        assertEquals(1, repository.notes.first().size)
+        assertEquals("LAVENDER", repository.notes.first().first().colorLabel)
+        assertEquals(1, repository.memories.first().size)
+        assertTrue(repository.trashedEntries.first().isEmpty())
+
+        repository.deleteEntry(entryId)
+        repository.emptyTrash()
+        assertTrue(repository.trashedEntries.first().isEmpty())
+        assertTrue(repository.entries.first().isEmpty())
+    }
+
+    @Test
+    fun `database migration 1 to 2 preserves existing v1 journal entries notes and memories`() = runTest {
+        val dbName = "migration_test_v1_to_v2.db"
+        context.deleteDatabase(dbName)
+
+        // Create authentic v1 schema database via framework SQLite
+        val rawDb = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS journal_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                dateEpochDay INTEGER NOT NULL,
+                timeMillis INTEGER NOT NULL,
+                moodKey TEXT NOT NULL,
+                customMoodLabel TEXT NOT NULL,
+                weather TEXT NOT NULL,
+                location TEXT NOT NULL,
+                category TEXT NOT NULL,
+                tagsCsv TEXT NOT NULL,
+                isFavorite INTEGER NOT NULL,
+                isPrivate INTEGER NOT NULL,
+                additionalNotes TEXT NOT NULL,
+                gratitudeText TEXT NOT NULL,
+                highlightsText TEXT NOT NULL,
+                challengesText TEXT NOT NULL,
+                reflectionsText TEXT NOT NULL,
+                accomplishmentsText TEXT NOT NULL,
+                customSectionsJson TEXT NOT NULL,
+                textAlignment TEXT NOT NULL,
+                wordCount INTEGER NOT NULL,
+                charCount INTEGER NOT NULL,
+                readingTimeMinutes INTEGER NOT NULL,
+                templateId INTEGER,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                noteType TEXT NOT NULL,
+                category TEXT NOT NULL,
+                tagsCsv TEXT NOT NULL,
+                isPinned INTEGER NOT NULL,
+                isFavorite INTEGER NOT NULL,
+                isArchived INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                dateEpochDay INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                tagsCsv TEXT NOT NULL,
+                isFavorite INTEGER NOT NULL,
+                notes TEXT NOT NULL,
+                coverAttachmentPath TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            "INSERT INTO journal_entries (id, title, content, dateEpochDay, timeMillis, moodKey, customMoodLabel, weather, location, category, tagsCsv, isFavorite, isPrivate, additionalNotes, gratitudeText, highlightsText, challengesText, reflectionsText, accomplishmentsText, customSectionsJson, textAlignment, wordCount, charCount, readingTimeMinutes, templateId, createdAt, updatedAt) VALUES (1, 'Legacy Entry', 'Saved before update', 20000, 1000, 'CALM', '', '', '', 'Daily', '', 1, 0, '', '', '', '', '', '', '', 'START', 3, 19, 1, NULL, 1000, 1000)"
+        )
+        rawDb.execSQL(
+            "INSERT INTO notes (id, title, content, noteType, category, tagsCsv, isPinned, isFavorite, isArchived, createdAt, updatedAt) VALUES (1, 'Legacy Note', 'Old note body', 'Quick notes', 'Personal', '', 1, 0, 0, 1000, 1000)"
+        )
+        rawDb.execSQL(
+            "INSERT INTO memories (id, title, description, dateEpochDay, category, tagsCsv, isFavorite, notes, coverAttachmentPath, createdAt, updatedAt) VALUES (1, 'Legacy Memory', 'Old photo caption', 20000, 'Special moments', '', 0, '', '', 1000, 1000)"
+        )
+        rawDb.version = 1
+        rawDb.close()
+
+        // Run DayNoteDatabase.MIGRATION_1_2 directly via FrameworkSQLiteOpenHelperFactory
+        val migratedDb = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {}
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        if (oldVersion == 1 && newVersion == 2) {
+                            DayNoteDatabase.MIGRATION_1_2.migrate(db)
+                        }
+                    }
+                })
+                .build()
+        )
+        val sqlite = migratedDb.writableDatabase
+        sqlite.query("SELECT title, dayRating, isDeleted FROM journal_entries WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Legacy Entry", c.getString(0))
+            assertEquals(0, c.getInt(1))
+            assertEquals(0, c.getInt(2))
+        }
+        sqlite.query("SELECT title, colorLabel, isDeleted FROM notes WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Legacy Note", c.getString(0))
+            assertEquals("", c.getString(1))
+            assertEquals(0, c.getInt(2))
+        }
+        sqlite.query("SELECT title, isDeleted FROM memories WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Legacy Memory", c.getString(0))
+            assertEquals(0, c.getInt(1))
+        }
+        migratedDb.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun `json backup preserves dayRating and colorLabel and loads legacy v1 backups cleanly`() = runTest {
+        val today = LocalDate.now().toEpochDay()
+        repository.saveEntry(
+            JournalEntryEntity(
+                title = "Rated Entry",
+                content = "Great evening",
+                dateEpochDay = today,
+                timeMillis = 1000L,
+                dayRating = 5
+            )
+        )
+        repository.saveNote(
+            NoteEntity(
+                title = "Sky Note",
+                content = "- [ ] Check flight",
+                colorLabel = "SKY"
+            )
+        )
+
+        val exportManager = ExportBackupManager(context, repository)
+        val v2Json = exportManager.buildJsonBackupString()
+        repository.deleteAllUserData()
+        val restored = exportManager.restoreFromJsonString(v2Json)
+        assertEquals(2, restored)
+        assertEquals(5, repository.entries.first().first().dayRating)
+        assertEquals("SKY", repository.notes.first().first().colorLabel)
+
+        // Legacy JSON backup without dayRating/colorLabel fields
+        repository.deleteAllUserData()
+        val v1Json = """
+            {
+              "format": "daynote_backup_v1",
+              "version": 1,
+              "entries": [{"title":"Old JSON Entry","content":"Legacy body","dateEpochDay":$today,"timeMillis":1000}],
+              "notes": [{"title":"Old JSON Note","content":"Legacy note"}]
+            }
+        """.trimIndent()
+        val v1Count = exportManager.restoreFromJsonString(v1Json)
+        assertEquals(2, v1Count)
+        assertEquals(0, repository.entries.first().first().dayRating)
+        assertEquals("", repository.notes.first().first().colorLabel)
     }
 }

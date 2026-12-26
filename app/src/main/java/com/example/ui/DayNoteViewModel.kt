@@ -38,6 +38,8 @@ class DayNoteViewModel(
 
     val entries: StateFlow<List<JournalEntryEntity>> = repository.entries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val trashedEntries: StateFlow<List<JournalEntryEntity>> = repository.trashedEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val draft: StateFlow<JournalDraftEntity?> = repository.draft
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val templates: StateFlow<List<JournalTemplateEntity>> = repository.templates
@@ -46,11 +48,15 @@ class DayNoteViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val memories: StateFlow<List<MemoryEntity>> = repository.memories
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val trashedMemories: StateFlow<List<MemoryEntity>> = repository.trashedMemories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val albums: StateFlow<List<MemoryAlbumEntity>> = repository.albums
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val albumItems: StateFlow<List<MemoryAlbumItemEntity>> = repository.albumItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val notes: StateFlow<List<NoteEntity>> = repository.notes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val trashedNotes: StateFlow<List<NoteEntity>> = repository.trashedNotes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val gratitudeEntries: StateFlow<List<GratitudeEntryEntity>> = repository.gratitudeEntries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -212,7 +218,21 @@ class DayNoteViewModel(
     fun deleteJournalEntry(id: Long) {
         viewModelScope.launch {
             repository.deleteEntry(id)
-            emitMessage("Entry deleted")
+            emitMessage("Entry moved to Trash")
+        }
+    }
+
+    fun restoreJournalEntry(id: Long) {
+        viewModelScope.launch {
+            repository.restoreEntry(id)
+            emitMessage("Entry restored")
+        }
+    }
+
+    fun permanentlyDeleteJournalEntry(id: Long) {
+        viewModelScope.launch {
+            repository.permanentlyDeleteEntry(id)
+            emitMessage("Entry permanently deleted")
         }
     }
 
@@ -284,7 +304,21 @@ class DayNoteViewModel(
     fun deleteMemory(id: Long) {
         viewModelScope.launch {
             repository.deleteMemory(id)
-            emitMessage("Memory deleted")
+            emitMessage("Memory moved to Trash")
+        }
+    }
+
+    fun restoreMemory(id: Long) {
+        viewModelScope.launch {
+            repository.restoreMemory(id)
+            emitMessage("Memory restored")
+        }
+    }
+
+    fun permanentlyDeleteMemory(id: Long) {
+        viewModelScope.launch {
+            repository.permanentlyDeleteMemory(id)
+            emitMessage("Memory permanently deleted")
         }
     }
 
@@ -307,18 +341,51 @@ class DayNoteViewModel(
     }
 
     // --- Notes ---
-    fun saveNote(note: NoteEntity, newAttachments: List<AttachmentEntity> = emptyList()) {
+    fun saveNote(note: NoteEntity, newAttachments: List<AttachmentEntity> = emptyList(), silent: Boolean = false) {
         viewModelScope.launch {
             repository.saveNote(note, newAttachments)
-            emitMessage("Note saved")
+            if (!silent) {
+                emitMessage("Note saved")
+            }
         }
     }
 
     fun deleteNote(id: Long) {
         viewModelScope.launch {
             repository.deleteNote(id)
-            emitMessage("Note deleted")
+            emitMessage("Note moved to Trash")
         }
+    }
+
+    fun restoreNote(id: Long) {
+        viewModelScope.launch {
+            repository.restoreNote(id)
+            emitMessage("Note restored")
+        }
+    }
+
+    fun permanentlyDeleteNote(id: Long) {
+        viewModelScope.launch {
+            repository.permanentlyDeleteNote(id)
+            emitMessage("Note permanently deleted")
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            repository.emptyTrash()
+            emitMessage("Trash emptied")
+        }
+    }
+
+    fun saveNoteDraft(title: String, content: String, noteType: String, tags: String, colorLabel: String) {
+        viewModelScope.launch {
+            preferencesRepository.saveNoteDraft(title, content, noteType, tags, colorLabel)
+        }
+    }
+
+    fun clearNoteDraft() {
+        viewModelScope.launch { preferencesRepository.clearNoteDraft() }
     }
 
     // --- Gratitude ---
@@ -504,6 +571,14 @@ class DayNoteViewModel(
                 ReminderScheduler.scheduleReminder(appContext, it)
             }
         }
+    }
+
+    fun completeOnboarding() = viewModelScope.launch {
+        preferencesRepository.setOnboardingCompleted(true)
+    }
+
+    fun replayOnboarding() = viewModelScope.launch {
+        preferencesRepository.setOnboardingCompleted(false)
     }
 
     // --- Export, Backup, Storage ---

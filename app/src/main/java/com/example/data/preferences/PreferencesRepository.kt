@@ -39,6 +39,12 @@ class PreferencesRepository(private val context: Context) {
         val ACCOUNT_EMAIL = stringPreferencesKey("account_email")
         val ACCEPTED_PRIVACY_TERMS = booleanPreferencesKey("accepted_privacy_terms")
         val TERMS_ACCEPTED_AT = longPreferencesKey("terms_accepted_at")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val NOTE_DRAFT_TITLE = stringPreferencesKey("note_draft_title")
+        val NOTE_DRAFT_CONTENT = stringPreferencesKey("note_draft_content")
+        val NOTE_DRAFT_TYPE = stringPreferencesKey("note_draft_type")
+        val NOTE_DRAFT_TAGS = stringPreferencesKey("note_draft_tags")
+        val NOTE_DRAFT_COLOR = stringPreferencesKey("note_draft_color")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dayNoteDataStore.data
@@ -74,7 +80,13 @@ class PreferencesRepository(private val context: Context) {
                 activeSubscriptionSku = prefs[Keys.ACTIVE_SKU] ?: "",
                 accountEmail = prefs[Keys.ACCOUNT_EMAIL] ?: "",
                 acceptedPrivacyAndTerms = prefs[Keys.ACCEPTED_PRIVACY_TERMS] ?: false,
-                termsAcceptedAtMillis = prefs[Keys.TERMS_ACCEPTED_AT] ?: 0L
+                termsAcceptedAtMillis = prefs[Keys.TERMS_ACCEPTED_AT] ?: 0L,
+                hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+                noteDraftTitle = prefs[Keys.NOTE_DRAFT_TITLE] ?: "",
+                noteDraftContent = prefs[Keys.NOTE_DRAFT_CONTENT] ?: "",
+                noteDraftType = prefs[Keys.NOTE_DRAFT_TYPE] ?: "Quick notes",
+                noteDraftTags = prefs[Keys.NOTE_DRAFT_TAGS] ?: "",
+                noteDraftColor = prefs[Keys.NOTE_DRAFT_COLOR] ?: ""
             )
         }
 
@@ -207,6 +219,36 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.RECOVERY_QUESTION] = ""
             it[Keys.RECOVERY_ANSWER_HASH] = ""
             it[Keys.BIOMETRIC_ENABLED] = false
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dayNoteDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+    }
+
+    suspend fun saveNoteDraft(
+        title: String,
+        content: String,
+        noteType: String,
+        tags: String,
+        colorLabel: String
+    ) {
+        context.dayNoteDataStore.edit {
+            it[Keys.NOTE_DRAFT_TITLE] = title
+            it[Keys.NOTE_DRAFT_CONTENT] = content
+            it[Keys.NOTE_DRAFT_TYPE] = noteType
+            it[Keys.NOTE_DRAFT_TAGS] = tags
+            it[Keys.NOTE_DRAFT_COLOR] = colorLabel
+        }
+    }
+
+    suspend fun clearNoteDraft() {
+        context.dayNoteDataStore.edit {
+            it[Keys.NOTE_DRAFT_TITLE] = ""
+            it[Keys.NOTE_DRAFT_CONTENT] = ""
+            it[Keys.NOTE_DRAFT_TYPE] = "Quick notes"
+            it[Keys.NOTE_DRAFT_TAGS] = ""
+            it[Keys.NOTE_DRAFT_COLOR] = ""
         }
     }
 }

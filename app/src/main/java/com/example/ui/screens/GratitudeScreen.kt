@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.entity.GratitudeEntryEntity
@@ -29,6 +31,7 @@ fun GratitudeScreen(
     onOpenReminders: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val gratitudePrompts = remember(prompts) {
         prompts.filter { it.category.equals("Gratitude", ignoreCase = true) }
     }
@@ -55,7 +58,7 @@ fun GratitudeScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Offline Gratitude Prompts Strip
@@ -107,6 +110,7 @@ fun GratitudeScreen(
                             onValueChange = { itemInputs[idx] = it },
                             label = { Text("Gratitude #${idx + 1}") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                             trailingIcon = if (itemInputs.size > 1) {
                                 {
                                     IconButton(onClick = { itemInputs.removeAt(idx) }) {
@@ -125,6 +129,7 @@ fun GratitudeScreen(
                         onValueChange = { reflection = it },
                         label = { Text("Gratitude Reflection (optional)") },
                         placeholder = { Text("Why did these moments matter today?") },
+                        shape = RoundedCornerShape(14.dp),
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth().testTag("gratitude_reflection_input")
                     )
@@ -132,6 +137,7 @@ fun GratitudeScreen(
                     Button(
                         enabled = itemInputs.any { it.isNotBlank() } || reflection.isNotBlank(),
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val cleanItems = itemInputs.map { it.trim() }.filter { it.isNotEmpty() }
                             onSaveGratitude(
                                 GratitudeEntryEntity(
@@ -144,8 +150,8 @@ fun GratitudeScreen(
                             itemInputs.addAll(listOf("", "", ""))
                             reflection = ""
                         },
-                        modifier = Modifier.fillMaxWidth().testTag("gratitude_save_btn"),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("gratitude_save_btn"),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("Save Gratitude Record")
                     }
@@ -179,8 +185,8 @@ fun GratitudeScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            IconButton(onClick = { deletingEntry = entry }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete gratitude record", modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { deletingEntry = entry }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete gratitude record", modifier = Modifier.size(19.dp))
                             }
                         }
                         Spacer(Modifier.height(6.dp))

@@ -81,12 +81,12 @@ fun MemoriesScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -98,7 +98,7 @@ fun MemoriesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scrapbookGridMode = !scrapbookGridMode }) {
                         Icon(
                             if (scrapbookGridMode) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
@@ -110,7 +110,8 @@ fun MemoriesScreen(
                             editingMemory = null
                             showMemoryDialog = true
                         },
-                        modifier = Modifier.testTag("add_memory_btn")
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("add_memory_btn")
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -122,21 +123,11 @@ fun MemoriesScreen(
 
         // Memory Search Bar
         item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search memories, tags, milestones…") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().testTag("memories_search_input")
+            SleekSearchBarField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Search memories, tags, milestones…",
+                modifier = Modifier.testTag("memories_search_input")
             )
         }
 
@@ -192,9 +183,9 @@ fun MemoriesScreen(
                 )
             }
         } else if (scrapbookGridMode) {
-            items(filteredMemories.chunked(2)) { pair ->
+            items(filteredMemories.chunked(2), key = { pair -> pair.first().id }) { pair ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().animateItem(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     pair.forEach { memory ->
@@ -230,7 +221,7 @@ fun MemoriesScreen(
                         )
                     },
                     onDelete = { deletingMemory = memory },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().animateItem()
                 )
             }
         }
@@ -277,8 +268,9 @@ fun MemoriesScreen(
 
     if (deletingMemory != null) {
         ConfirmActionDialog(
-            title = "Delete Memory?",
-            message = "Remove \"${deletingMemory!!.title}\" from your scrapbook?",
+            title = "Move Memory to Trash?",
+            message = "Move \"${deletingMemory!!.title}\" to Trash? You can restore it anytime from Trash.",
+            confirmLabel = "Move to Trash",
             onConfirm = { onDeleteMemory(deletingMemory!!.id) },
             onDismiss = { deletingMemory = null }
         )
@@ -339,19 +331,19 @@ private fun ScrapbookMemoryCard(
                 Spacer(Modifier.width(4.dp))
             }
             Row {
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onToggleFavorite) {
                     Icon(
                         if (memory.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = "Favorite memory",
                         tint = if (memory.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-                IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share memory card", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share memory card", modifier = Modifier.size(19.dp))
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory", modifier = Modifier.size(19.dp))
                 }
             }
         }

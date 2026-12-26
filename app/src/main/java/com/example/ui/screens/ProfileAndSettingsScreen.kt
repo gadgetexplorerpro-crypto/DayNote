@@ -19,7 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,9 @@ fun ProfileAndSettingsScreen(
     onDeleteAccount: () -> Unit,
     onRestorePurchases: () -> Unit,
     onNotify: (String) -> Unit,
-    onNavigateToRoute: (String) -> Unit
+    onNavigateToRoute: (String) -> Unit,
+    trashedCount: Int = 0,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val biometricSupported = remember(context) { PinSecurityManager.isBiometricAvailable(context) }
@@ -98,7 +102,7 @@ fun ProfileAndSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Profile Header Card
@@ -413,6 +417,14 @@ fun ProfileAndSettingsScreen(
                     storageSummary = "Attachments: ${attKb} KB • Cache: ${cacheKb} KB"
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.DeleteSweep,
+                    title = "Trash & Recovery",
+                    subtitle = "$trashedCount recoverable deleted item(s)"
+                ) {
+                    onNavigateToRoute("trash")
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SettingsRowItem(Icons.Outlined.DeleteForever, "Delete All Personal Data", "Permanently wipe local entries, memories & notes", isDestructive = true) {
                     showDeleteAllConfirm = true
                 }
@@ -447,6 +459,14 @@ fun ProfileAndSettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SettingsRowItem(Icons.Outlined.Restore, "Restore DayNote Pro Purchases", "Verify active entitlements with Google Play") {
                     onRestorePurchases()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.WavingHand,
+                    title = "Welcome Tour",
+                    subtitle = "Replay the DayNote onboarding guide"
+                ) {
+                    onReplayOnboarding()
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SettingsRowItem(Icons.Outlined.HelpOutline, "Help & Support", "Offline journaling tips & backup FAQ") {
@@ -651,21 +671,37 @@ private fun SettingsRowItem(
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (isDestructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
@@ -689,8 +725,17 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -698,6 +743,12 @@ private fun SettingsToggleRow(
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(it)
+            }
+        )
     }
 }

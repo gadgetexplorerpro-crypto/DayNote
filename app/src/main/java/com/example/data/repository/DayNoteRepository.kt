@@ -26,13 +26,16 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
     private val metaDao = db.libraryAndMetaDao()
 
     val entries: Flow<List<JournalEntryEntity>> = journalDao.observeAllEntries()
+    val trashedEntries: Flow<List<JournalEntryEntity>> = journalDao.observeTrashedEntries()
     val draft: Flow<JournalDraftEntity?> = journalDao.observeDraft()
     val templates: Flow<List<JournalTemplateEntity>> = journalDao.observeTemplates()
     val moods: Flow<List<MoodRecordEntity>> = moodDao.observeAllMoods()
     val memories: Flow<List<MemoryEntity>> = memoryDao.observeAllMemories()
+    val trashedMemories: Flow<List<MemoryEntity>> = memoryDao.observeTrashedMemories()
     val albums: Flow<List<MemoryAlbumEntity>> = memoryDao.observeAlbums()
     val albumItems: Flow<List<MemoryAlbumItemEntity>> = memoryDao.observeAlbumItems()
     val notes: Flow<List<NoteEntity>> = noteDao.observeAllNotes()
+    val trashedNotes: Flow<List<NoteEntity>> = noteDao.observeTrashedNotes()
     val gratitudeEntries: Flow<List<GratitudeEntryEntity>> = gratitudeDao.observeAllGratitude()
     val habits: Flow<List<HabitEntity>> = habitDao.observeActiveHabits()
     val habitCompletions: Flow<List<HabitCompletionEntity>> = habitDao.observeAllCompletions()
@@ -123,6 +126,14 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
     }
 
     suspend fun deleteEntry(id: Long) {
+        journalDao.softDeleteEntryById(id)
+    }
+
+    suspend fun restoreEntry(id: Long) {
+        journalDao.restoreEntryById(id)
+    }
+
+    suspend fun permanentlyDeleteEntry(id: Long) {
         db.withTransaction {
             metaDao.deleteAttachmentsFor("JOURNAL", id)
             journalDao.deleteEntryById(id)
@@ -161,6 +172,14 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
     }
 
     suspend fun deleteMemory(id: Long) {
+        memoryDao.softDeleteMemoryById(id)
+    }
+
+    suspend fun restoreMemory(id: Long) {
+        memoryDao.restoreMemoryById(id)
+    }
+
+    suspend fun permanentlyDeleteMemory(id: Long) {
         db.withTransaction {
             metaDao.deleteAttachmentsFor("MEMORY", id)
             memoryDao.deleteMemoryById(id)
@@ -192,9 +211,25 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
     }
 
     suspend fun deleteNote(id: Long) {
+        noteDao.softDeleteNoteById(id)
+    }
+
+    suspend fun restoreNote(id: Long) {
+        noteDao.restoreNoteById(id)
+    }
+
+    suspend fun permanentlyDeleteNote(id: Long) {
         db.withTransaction {
             metaDao.deleteAttachmentsFor("NOTE", id)
             noteDao.deleteNoteById(id)
+        }
+    }
+
+    suspend fun emptyTrash() {
+        db.withTransaction {
+            journalDao.purgeTrashedEntries()
+            noteDao.purgeTrashedNotes()
+            memoryDao.purgeTrashedMemories()
         }
     }
 
@@ -432,6 +467,21 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
                 targetMonth.format(monthFormatter) to entries.count { it.dateEpochDay in start..end }
             }
 
+            val weeklyEntries = entries.filter { it.dateEpochDay in weekAgoEpoch..todayEpoch }
+            val wordsThisWeek = weeklyEntries.sumOf { it.wordCount }
+            val activeDaysThisWeek = weeklyEntries.map { it.dateEpochDay }.distinct().size
+            val habitsCompletedThisWeek = completions.count { it.dateEpochDay in weekAgoEpoch..todayEpoch }
+            val weeklyMoodMap = mutableMapOf<String, Int>()
+            moods.filter { it.dateEpochDay in weekAgoEpoch..todayEpoch }.forEach { m ->
+                if (m.moodKey.isNotBlank()) weeklyMoodMap[m.moodKey] = (weeklyMoodMap[m.moodKey] ?: 0) + 1
+            }
+            if (weeklyMoodMap.isEmpty()) {
+                weeklyEntries.forEach { e ->
+                    if (e.moodKey.isNotBlank()) weeklyMoodMap[e.moodKey] = (weeklyMoodMap[e.moodKey] ?: 0) + 1
+                }
+            }
+            val dominantWeeklyMood = weeklyMoodMap.maxByOrNull { it.value }?.key ?: ""
+
             val goalPercent = if (goals.isEmpty()) 0 else (goals.count { it.isCompleted } * 100) / goals.size
 
             return DayNoteStats(
@@ -442,7 +492,11 @@ class DayNoteRepository(private val db: DayNoteDatabase) {
                 longestWritingStreak = longestStreak,
                 averageWordsPerEntry = averageWords,
                 entriesThisMonth = entries.count { it.dateEpochDay >= monthStartEpoch },
-                entriesThisWeek = entries.count { it.dateEpochDay in weekAgoEpoch..todayEpoch },
+                entriesThisWeek = weeklyEntries.size,
+                wordsThisWeek = wordsThisWeek,
+                activeDaysThisWeek = activeDaysThisWeek,
+                habitsCompletedThisWeek = habitsCompletedThisWeek,
+                dominantWeeklyMood = dominantWeeklyMood,
                 favoriteEntriesCount = entries.count { it.isFavorite },
                 totalHabitsCompleted = completions.size,
                 goalCompletionPercent = goalPercent,

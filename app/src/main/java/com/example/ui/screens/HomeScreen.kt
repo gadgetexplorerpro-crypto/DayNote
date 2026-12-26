@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,6 +44,7 @@ fun HomeScreen(
     preferences: UserPreferences,
     stats: DayNoteStats,
     entries: List<JournalEntryEntity>,
+    notes: List<NoteEntity>,
     draft: JournalDraftEntity?,
     memories: List<MemoryEntity>,
     moods: List<MoodRecordEntity>,
@@ -49,6 +52,8 @@ fun HomeScreen(
     prompts: List<WritingPromptEntity>,
     quotes: List<QuoteEntity>,
     onQuickWrite: (promptText: String?) -> Unit,
+    onQuickAddNote: (title: String, content: String, colorLabel: String) -> Unit,
+    onToggleNoteChecklist: (NoteEntity, Int) -> Unit,
     onResumeDraft: () -> Unit,
     onOpenEntry: (Long) -> Unit,
     onOpenDailyDiary: () -> Unit,
@@ -56,13 +61,28 @@ fun HomeScreen(
     onLogQuickMood: (MoodOption) -> Unit,
     onNavigateToRoute: (String) -> Unit
 ) {
+    val isDark = when (preferences.themeMode) {
+        com.example.data.model.ThemeMode.LIGHT -> false
+        com.example.data.model.ThemeMode.DARK -> true
+        com.example.data.model.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
     val todayEpoch = remember { LocalDate.now().toEpochDay() }
     val todayEntries = remember(entries, todayEpoch) { entries.filter { it.dateEpochDay == todayEpoch } }
+    val todayNotes = remember(notes, todayEpoch) {
+        val zone = java.time.ZoneId.systemDefault()
+        notes.filter { n ->
+            !n.isArchived && (n.isPinned ||
+                java.time.Instant.ofEpochMilli(n.updatedAt).atZone(zone).toLocalDate().toEpochDay() == todayEpoch)
+        }.take(4)
+    }
     val latestTodayMood = remember(moods, todayEpoch) { moods.firstOrNull { it.dateEpochDay == todayEpoch } }
     val recentEntries = remember(entries) { entries.take(3) }
     val recentMemories = remember(memories) { memories.take(5) }
     val favoriteMemories = remember(memories) { memories.filter { it.isFavorite }.take(4) }
     val upcomingReminders = remember(reminders) { reminders.filter { it.isEnabled && !it.isCompleted }.take(3) }
+
+    var quickNoteText by remember { mutableStateOf("") }
+    var quickNoteColor by remember { mutableStateOf("") }
 
     val dailyPrompt = remember(prompts, preferences.dailyPromptOffset, todayEpoch) {
         if (prompts.isEmpty()) null
@@ -221,7 +241,7 @@ fun HomeScreen(
                     ) {
                         Button(
                             onClick = { onQuickWrite(dailyPrompt?.text) },
-                            modifier = Modifier.weight(1f).testTag("home_quick_write_btn"),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_write_btn"),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -230,10 +250,28 @@ fun HomeScreen(
                         }
                         OutlinedButton(
                             onClick = onOpenDailyDiary,
-                            modifier = Modifier.testTag("home_daily_diary_btn"),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("home_daily_diary_btn"),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Daily Diary")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "What happened today?",
+                            "One thing I learned",
+                            "Best moment today"
+                        ).forEach { microPrompt ->
+                            SuggestionChip(
+                                onClick = { onQuickWrite(microPrompt) },
+                                label = { Text(microPrompt, style = MaterialTheme.typography.labelMedium) }
+                            )
                         }
                     }
                 }
@@ -267,6 +305,124 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateToRoute("statistics") }
                 )
+            }
+        }
+
+        // Weekly Summary At a Glance
+        item {
+            EditorialCard(
+                onClick = { onNavigateToRoute("statistics") },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().testTag("home_weekly_summary_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Weekly Summary", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${stats.activeDaysThisWeek}/7 active days • ${stats.wordsThisWeek} words • ${stats.habitsCompletedThisWeek} habits",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (stats.dominantWeeklyMood.isNotBlank()) {
+                        MoodBadge(stats.dominantWeeklyMood)
+                    }
+                }
+                if (stats.last7DaysActivity.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        stats.last7DaysActivity.forEach { (epochDay, count) ->
+                            val dayName = LocalDate.ofEpochDay(epochDay).dayOfWeek
+                                .getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (count > 0) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (count > 0) "$count" else "·",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (count > 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(dayName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick-Add Note on Home Screen
+        item {
+            EditorialCard(modifier = Modifier.fillMaxWidth().testTag("home_quick_note_card")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Quick Note", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { onNavigateToRoute("notes") }) {
+                        Text("All Notes (${notes.count { !it.isArchived }})")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = quickNoteText,
+                    onValueChange = { quickNoteText = it },
+                    placeholder = { Text("Jot down a thought, reminder, or - [ ] checklist…") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("home_quick_note_input")
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.example.data.model.NoteColorLabel.entries.take(5).forEach { colorOpt ->
+                            val selected = quickNoteColor == colorOpt.key
+                            Surface(
+                                onClick = { quickNoteColor = colorOpt.key },
+                                shape = CircleShape,
+                                color = Color(colorOpt.swatchHex).copy(alpha = if (selected) 0.9f else 0.35f),
+                                border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null,
+                                modifier = Modifier.size(28.dp)
+                            ) {}
+                        }
+                    }
+                    FilledTonalButton(
+                        enabled = quickNoteText.isNotBlank(),
+                        onClick = {
+                            val firstLine = quickNoteText.lineSequence().firstOrNull()?.take(42).orEmpty().ifBlank { "Quick Note" }
+                            onQuickAddNote(firstLine, quickNoteText.trim(), quickNoteColor)
+                            quickNoteText = ""
+                            quickNoteColor = ""
+                        },
+                        modifier = Modifier.heightIn(min = 44.dp).testTag("home_quick_note_save_btn")
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save Note")
+                    }
+                }
             }
         }
 
@@ -316,6 +472,75 @@ fun HomeScreen(
                 QuickShortcutPill("Goals", Icons.Outlined.Flag, "shortcut_goals") { onNavigateToRoute("goals") }
                 QuickShortcutPill("Prompts", Icons.Outlined.FormatQuote, "shortcut_prompts") { onNavigateToRoute("prompts") }
                 QuickShortcutPill("Stats", Icons.Outlined.BarChart, "shortcut_stats") { onNavigateToRoute("statistics") }
+            }
+        }
+
+        // Today's Notes & Pinned At a Glance
+        item {
+            EditorialSectionHeader(
+                title = "Today's & Pinned Notes",
+                actionLabel = "Open Notes",
+                onActionClick = { onNavigateToRoute("notes") }
+            )
+            Spacer(Modifier.height(6.dp))
+            if (todayNotes.isEmpty()) {
+                EditorialCard(
+                    onClick = { onNavigateToRoute("notes") },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "No notes pinned or updated today. Use Quick Note above or open Notes for checklists & color labels.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    todayNotes.forEach { note ->
+                        val (bgColor, borderColor) = resolveNoteCardColors(
+                            note.colorLabel,
+                            isDark,
+                            MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                        EditorialCard(
+                            onClick = { onNavigateToRoute("notes") },
+                            containerColor = bgColor,
+                            borderColor = borderColor,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (note.isPinned) {
+                                    Icon(
+                                        Icons.Filled.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${note.noteType} • ${DayNoteDates.formatTimeMillis(note.updatedAt)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(note.title.ifBlank { "Untitled Note" }, style = MaterialTheme.typography.titleMedium)
+                            if (note.content.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                InteractiveRichNoteContent(
+                                    raw = note.content,
+                                    onToggleChecklist = { lineIdx -> onToggleNoteChecklist(note, lineIdx) },
+                                    maxLines = 4
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -651,6 +876,24 @@ fun CompactJournalEntryCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (entry.moodKey.isNotBlank()) {
                     MoodBadge(entry.moodKey, entry.customMoodLabel)
+                }
+                if (entry.dayRating > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = "Rating",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "${entry.dayRating}/5",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 if (entry.weather.isNotBlank()) {
                     Text(entry.weather, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

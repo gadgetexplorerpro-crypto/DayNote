@@ -209,6 +209,7 @@ class ExportBackupManager(
                     put("wordCount", e.wordCount)
                     put("charCount", e.charCount)
                     put("readingTimeMinutes", e.readingTimeMinutes)
+                    put("dayRating", e.dayRating)
                     put("createdAt", e.createdAt)
                     put("updatedAt", e.updatedAt)
                 })
@@ -255,6 +256,7 @@ class ExportBackupManager(
                     put("isPinned", n.isPinned)
                     put("isFavorite", n.isFavorite)
                     put("isArchived", n.isArchived)
+                    put("colorLabel", n.colorLabel)
                     put("createdAt", n.createdAt)
                     put("updatedAt", n.updatedAt)
                 })
@@ -398,6 +400,7 @@ class ExportBackupManager(
                     wordCount = o.optInt("wordCount"),
                     charCount = o.optInt("charCount"),
                     readingTimeMinutes = o.optInt("readingTimeMinutes", 1),
+                    dayRating = o.optInt("dayRating", 0),
                     createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                     updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
                 )
@@ -453,6 +456,7 @@ class ExportBackupManager(
                     isPinned = o.optBoolean("isPinned"),
                     isFavorite = o.optBoolean("isFavorite"),
                     isArchived = o.optBoolean("isArchived"),
+                    colorLabel = o.optString("colorLabel", ""),
                     createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                     updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
                 )

@@ -66,6 +66,9 @@ fun GoalsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editingGoal = null; showGoalDialog = true },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("add_goal_fab")
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "Create Goal")
@@ -77,7 +80,7 @@ fun GoalsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -127,19 +130,19 @@ fun GoalsScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Row {
-                                IconButton(onClick = { onToggleGoalCompleted(goal) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(onClick = { onToggleGoalCompleted(goal) }) {
                                     Icon(
                                         if (goal.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                                         contentDescription = "Toggle goal complete",
                                         tint = if (goal.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
-                                IconButton(onClick = { editingGoal = goal; showGoalDialog = true }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit goal", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { editingGoal = goal; showGoalDialog = true }) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit goal", modifier = Modifier.size(19.dp))
                                 }
-                                IconButton(onClick = { deletingGoal = goal }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete goal", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { deletingGoal = goal }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete goal", modifier = Modifier.size(19.dp))
                                 }
                             }
                         }
@@ -186,8 +189,8 @@ fun GoalsScreen(
                                     color = if (ms.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(onClick = { onDeleteMilestone(ms.id) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Remove milestone", modifier = Modifier.size(16.dp))
+                                IconButton(onClick = { onDeleteMilestone(ms.id) }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Remove milestone", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

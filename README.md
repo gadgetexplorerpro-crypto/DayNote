@@ -3,16 +3,17 @@
 **Package Name:** `com.daynote.vkmzrq`  
 **Tagline:** Your Days. Your Stories. Your Memories.
 
-## Official Google Play Console URLs (GitHub Pages `/docs`)
+## Official Google Play Console URLs (One Canonical URL Each)
 
 - **Privacy Policy:** `https://gadgetexplorerpro-crypto.github.io/DayNote/privacy-policy.html`
 - **Terms & Conditions:** `https://gadgetexplorerpro-crypto.github.io/DayNote/terms.html`
 - **Delete Account:** `https://gadgetexplorerpro-crypto.github.io/DayNote/delete-account.html`
 - **Delete Data:** `https://gadgetexplorerpro-crypto.github.io/DayNote/delete-data.html`
 
-## How to Activate on GitHub Pages (1 Minute)
+## Fix 404 on GitHub Pages (3 Required Steps on GitHub)
 
-1. Push this project to `https://github.com/gadgetexplorerpro-crypto/DayNote` (branch `main`) via AI Studio's **Export to GitHub** button.
-2. On GitHub, open **Settings → Pages**.
-3. Under **Build and deployment**, select **Deploy from a branch**, choose **`main`** and folder **`/docs`**, then click **Save**.
-4. Wait ~60 seconds—all four non-editable HTML webpages will be live (HTTP 200) and ready to paste into Google Play Console.
+1. Push this project to a **Public** GitHub repository named `https://github.com/gadgetexplorerpro-crypto/DayNote` (branch `main`). *(Private repositories return HTTP 404 on free GitHub Pages plans.)*
+2. On GitHub, open **Settings → Pages**:
+   - Under **Build and deployment**, choose **Deploy from a branch** → branch **`main`** (either **`/ (root)`** or **`/docs`** works automatically), **or** choose **GitHub Actions** (the included `.github/workflows/pages.yml` deploys automatically).
+   - Click **Save**.
+3. Wait 1–2 minutes and open each URL above in a browser to verify it loads without 404 before pasting into Google Play Console.

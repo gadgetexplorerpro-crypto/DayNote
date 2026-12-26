@@ -35,6 +35,9 @@ data class JournalEntryEntity(
     val charCount: Int = 0,
     val readingTimeMinutes: Int = 1,
     val templateId: Long? = null,
+    val dayRating: Int = 0,
+    val isDeleted: Boolean = false,
+    val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -93,6 +96,8 @@ data class MemoryEntity(
     val isFavorite: Boolean = false,
     val notes: String = "",
     val coverAttachmentPath: String = "",
+    val isDeleted: Boolean = false,
+    val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -146,6 +151,9 @@ data class NoteEntity(
     val isPinned: Boolean = false,
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
+    val colorLabel: String = "",
+    val isDeleted: Boolean = false,
+    val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

@@ -5,6 +5,9 @@ import com.example.data.local.entity.*
 import com.example.data.repository.DayNoteRepository
 import com.example.legal.DayNoteLegalConfig
 import com.example.legal.LegalDocumentType
+import androidx.compose.ui.unit.IntSize
+import com.example.ui.components.applyDragDeltaToNormalized
+import com.example.ui.components.computeAnchorOffsetFromNormalized
 import com.example.ui.components.parseRichEditorialText
 import org.junit.Assert.*
 import org.junit.Test
@@ -138,5 +141,93 @@ class DayNoteUnitTest {
             LegalDocumentType.DELETE_DATA,
             LegalDocumentType.fromFileNameOrNull("file:///android_asset/legal/delete-data.html")
         )
+        assertEquals(
+            "https://gadgetexplorerpro-crypto.github.io/DayNote",
+            DayNoteLegalConfig.buildBaseUrl(
+                "https://github.com/gadgetexplorerpro-crypto/",
+                "https://github.com/gadgetexplorerpro-crypto/DayNote.git"
+            )
+        )
+    }
+
+    @Test
+    fun `movable add entry button clamps drag within safe screen bounds`() {
+        val container = IntSize(1000, 2000)
+        val fab = IntSize(200, 100)
+        val margin = 20f
+
+        // Default bottom-right (1f, 1f) sits at zero anchor offset
+        val defaultOffset = computeAnchorOffsetFromNormalized(1f, 1f, container, fab, margin)
+        assertEquals(0f, defaultOffset.x, 0.01f)
+        assertEquals(0f, defaultOffset.y, 0.01f)
+
+        // Moving left and up computes bounded negative anchor offsets
+        val dragged = applyDragDeltaToNormalized(
+            currentNormX = 1f,
+            currentNormY = 1f,
+            deltaX = -380f,
+            deltaY = -930f,
+            containerSize = container,
+            fabSize = fab,
+            marginPx = margin
+        )
+        assertEquals(0.5f, dragged.x, 0.01f)
+        assertEquals(0.5f, dragged.y, 0.01f)
+
+        // Excessive drag beyond bounds clamps strictly inside [0f, 1f]
+        val clamped = applyDragDeltaToNormalized(
+            currentNormX = 0.5f,
+            currentNormY = 0.5f,
+            deltaX = -5000f,
+            deltaY = 5000f,
+            containerSize = container,
+            fabSize = fab,
+            marginPx = margin
+        )
+        assertEquals(0f, clamped.x, 0.01f)
+        assertEquals(1f, clamped.y, 0.01f)
+    }
+
+    @Test
+    fun `checklist toggle and rich editorial parser handle unchecked and checked items`() {
+        val raw = "Groceries\n- [ ] Tea leaves\n- [x] Notebook\n- [] Pen"
+        val toggled = com.example.ui.components.toggleChecklistLine(raw, 1)
+        assertTrue(toggled.contains("- [x] Tea leaves"))
+        val untoggled = com.example.ui.components.toggleChecklistLine(toggled, 2)
+        assertTrue(untoggled.contains("- [ ] Notebook"))
+
+        val parsed = parseRichEditorialText("- [ ] Plan trip\n- [x] Book hotel")
+        assertTrue(parsed.text.contains("☐  Plan trip"))
+        assertTrue(parsed.text.contains("☑  Book hotel"))
+    }
+
+    @Test
+    fun `weekly summary statistics and note color labels resolve cleanly`() {
+        val today = LocalDate.of(2026, 12, 4)
+        val entries = listOf(
+            JournalEntryEntity(id = 1, title = "W1", content = "One", dateEpochDay = today.toEpochDay(), timeMillis = 100L, moodKey = "GRATEFUL", wordCount = 15),
+            JournalEntryEntity(id = 2, title = "W2", content = "Two", dateEpochDay = today.minusDays(2).toEpochDay(), timeMillis = 100L, moodKey = "GRATEFUL", wordCount = 25),
+            JournalEntryEntity(id = 3, title = "Old", content = "Old", dateEpochDay = today.minusDays(14).toEpochDay(), timeMillis = 100L, moodKey = "SAD", wordCount = 100)
+        )
+        val completions = listOf(
+            HabitCompletionEntity(id = 1, habitId = 1, dateEpochDay = today.toEpochDay()),
+            HabitCompletionEntity(id = 2, habitId = 1, dateEpochDay = today.minusDays(9).toEpochDay())
+        )
+
+        val stats = DayNoteRepository.calculateStats(
+            entries = entries,
+            memories = emptyList(),
+            moods = emptyList(),
+            completions = completions,
+            goals = emptyList(),
+            today = today
+        )
+
+        assertEquals(40, stats.wordsThisWeek)
+        assertEquals(2, stats.activeDaysThisWeek)
+        assertEquals(1, stats.habitsCompletedThisWeek)
+        assertEquals("GRATEFUL", stats.dominantWeeklyMood)
+        assertEquals(com.example.data.model.NoteColorLabel.SAGE, com.example.data.model.NoteColorLabel.fromKey("SAGE"))
+        assertEquals(com.example.data.model.NoteColorLabel.DEFAULT, com.example.data.model.NoteColorLabel.fromKey("UNKNOWN"))
     }
 }
